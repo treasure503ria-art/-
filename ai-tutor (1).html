@@ -1,0 +1,1922 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>AI家庭教師</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/recharts/2.8.0/Recharts.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', sans-serif; background: #f5f6fa; }
+  #root { max-width: 500px; margin: 0 auto; min-height: 100vh; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback } = React;
+const { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } = Recharts;
+
+// ─── 定数 ───────────────────────────────────────────────────────────────────
+const SUBS = ["数学","国語","英語","理科","社会"];
+const GRADES = ["小6復習","中1","中2","中3"];
+const EXAM_LV = ["地元公立校","中堅公立校","上位公立校","私立難関校"];
+const WEEKDAYS = ["月","火","水","木","金"];
+
+const SM = {
+  "数学": { e:"🔢", c:"#4361ee", l:"#eef0ff", d:"#1a237e" },
+  "国語": { e:"📖", c:"#e63946", l:"#ffebee", d:"#b71c1c" },
+  "英語": { e:"🌍", c:"#2a9d8f", l:"#e0f7f5", d:"#004d40" },
+  "理科": { e:"🔬", c:"#2d6a4f", l:"#e8f5e9", d:"#1b5e20" },
+  "社会": { e:"🗾", c:"#e76f51", l:"#fff3e0", d:"#bf360c" }
+};
+const GC = { "小6復習":"#e76f51", "中1":"#4361ee", "中2":"#e63946", "中3":"#2d6a4f" };
+const DAY_C = ["#4361ee","#e63946","#2a9d8f","#e76f51","#9c27b0"];
+
+const SPEED_LABELS = { slow:"ゆっくり（復習重視）", normal:"標準", fast:"速め（先取り歓迎）" };
+
+const UNITS = {
+  "小6復習": {
+    "数学": [
+      ["1〜2月","整数・小数・分数の四則計算",[1,3]],["1〜2月","割合・百分率・歩合",[4,5]],["1〜2月","比と比の値",[6,7]],
+      ["3〜4月","速さ・時間・距離",[1,3]],["3〜4月","平面図形（面積・周の長さ）",[4,5]],["3〜4月","立体図形（体積・表面積）",[6,7]],
+      ["5〜6月","比例と反比例",[1,3]],["5〜6月","場合の数・データの読み取り",[4,5]],["5〜6月","文章題・総まとめ",[6,7]]
+    ],
+    "国語": [
+      ["1〜2月","漢字1006字の復習①（1〜3年配当）",[1,3]],["1〜2月","漢字1006字の復習②（4〜6年配当）",[4,6]],
+      ["3〜4月","説明文・論説文の読み取り",[1,3]],["3〜4月","物語・随筆文の読み取り",[4,6]],
+      ["5〜6月","文法（主語・述語・修飾語・接続語）",[1,3]],["5〜6月","敬語・慣用句・ことわざ",[4,5]],["5〜6月","作文・段落構成の基礎",[6,7]]
+    ],
+    "英語": [
+      ["1〜2月","アルファベット大文字・小文字の確認",[1,2]],["1〜2月","数字・色・形・曜日・月の表現",[3,4]],
+      ["3〜4月","自己紹介・好きなもの（I like / I can）",[1,3]],["3〜4月","時刻・日常生活の表現（What time / When）",[4,6]],
+      ["5〜6月","3人称の紹介（He is / She is）",[1,3]],["5〜6月","疑問文・否定文の基礎",[4,5]],["5〜6月","中1英語の先取り（be動詞入門）",[6,7]]
+    ],
+    "理科": [
+      ["1〜2月","植物のつくりと成長・光合成",[1,3]],["1〜2月","動物のからだ・呼吸・消化",[4,5]],
+      ["3〜4月","物の燃え方・水溶液の性質",[1,3]],["3〜4月","電気の利用（回路・発電・電磁石）",[4,6]],
+      ["5〜6月","大地のつくり・地震・火山",[1,3]],["5〜6月","月と太陽・天体の動き",[4,5]],["5〜6月","理科総まとめ",[6,7]]
+    ],
+    "社会": [
+      ["1〜2月","日本の地理（地形・気候・産業）",[1,4]],["1〜2月","都道府県・地図の読み方",[5,6]],
+      ["3〜4月","歴史：縄文〜江戸時代",[1,4]],["3〜4月","歴史：明治〜現代",[5,6]],
+      ["5〜6月","公民：政治のしくみ（憲法・国会・内閣）",[1,3]],["5〜6月","公民：生活と環境・国際社会",[4,5]],["5〜6月","社会科総まとめ",[6,7]]
+    ]
+  },
+  "中1": {
+    "数学": [
+      ["1学期","正の数・負の数",[1,5]],["1学期","文字と式",[6,10]],["1学期","方程式",[11,16]],
+      ["2学期","比例と反比例",[1,7]],["2学期","平面図形",[8,13]],["2学期","空間図形",[14,18]],["3学期","資料の整理と活用",[1,7]]
+    ],
+    "国語": [
+      ["1学期","情報を整理して書く（説明文）",[1,4]],["1学期","詩・俳句・短歌を読む",[5,7]],["1学期","物語を読む①",[8,12]],["1学期","漢字・語彙①",[13,16]],
+      ["2学期","論説文を読む",[1,5]],["2学期","古文入門（竹取物語）",[6,10]],["2学期","作文・レポートの書き方",[11,15]],["2学期","漢字・語彙②",[16,18]],
+      ["3学期","物語を読む②",[1,4]],["3学期","漢字総復習・文法基礎",[5,7]]
+    ],
+    "英語": [
+      ["1学期","アルファベット・基本表現",[1,3]],["1学期","be動詞（肯定・否定・疑問）",[4,7]],["1学期","一般動詞（肯定・否定・疑問）",[8,12]],["1学期","複数形・代名詞・冠詞",[13,16]],
+      ["2学期","canの文・命令文",[1,5]],["2学期","疑問詞（what/who/where/when）",[6,10]],["2学期","現在進行形",[11,15]],["2学期","形容詞・副詞・前置詞",[16,18]],
+      ["3学期","まとめ・英作文基礎",[1,7]]
+    ],
+    "理科": [
+      ["1学期","身近な生物の観察",[1,4]],["1学期","植物のつくりとはたらき",[5,10]],["1学期","動物のつくりとはたらき",[11,16]],
+      ["2学期","物質のすがた・状態変化",[1,6]],["2学期","水溶液の性質",[7,11]],["2学期","光・音・力",[12,18]],["3学期","地層・火山・地震",[1,7]]
+    ],
+    "社会": [
+      ["1学期","世界の地形・気候・人々のくらし",[1,6]],["1学期","世界の国々（アジア・ヨーロッパ）",[7,12]],["1学期","日本の地形・気候",[13,16]],
+      ["2学期","日本の産業・農業・漁業",[1,5]],["2学期","日本の工業・貿易・交通",[6,10]],["2学期","歴史：文明のおこりと日本の成り立ち",[11,15]],["2学期","歴史：奈良・平安時代",[16,18]],
+      ["3学期","歴史：鎌倉・室町時代",[1,7]]
+    ]
+  },
+  "中2": {
+    "数学": [
+      ["1学期","式の計算（単項式・多項式）",[1,5]],["1学期","連立方程式",[6,11]],["1学期","一次関数",[12,16]],
+      ["2学期","図形の調べ方（平行線・角）",[1,6]],["2学期","図形の合同・証明",[7,12]],["2学期","確率",[13,16]],["2学期","データの比較・箱ひげ図",[17,18]],
+      ["3学期","総復習・発展問題",[1,7]]
+    ],
+    "国語": [
+      ["1学期","説明的文章（論説文）の読解",[1,5]],["1学期","文学的文章（小説）の読解",[6,10]],["1学期","漢字・語彙③",[11,14]],["1学期","話し合い・意見文の書き方",[15,16]],
+      ["2学期","古文（枕草子・徒然草）",[1,6]],["2学期","漢文入門（論語など）",[7,10]],["2学期","詩・短歌・俳句②",[11,14]],["2学期","漢字・語彙④",[15,18]],
+      ["3学期","敬語・文法（品詞分類）",[1,7]]
+    ],
+    "英語": [
+      ["1学期","過去形（規則動詞・不規則動詞）",[1,5]],["1学期","未来形（will / be going to）",[6,9]],["1学期","助動詞（must / have to / should）",[10,13]],["1学期","不定詞①（名詞的・副詞的・形容詞的用法）",[14,16]],
+      ["2学期","動名詞",[1,4]],["2学期","比較表現（比較級・最上級）",[5,9]],["2学期","There is / There are 構文",[10,12]],["2学期","接続詞・前置詞の深化",[13,18]],
+      ["3学期","長文読解・英作文練習",[1,7]]
+    ],
+    "理科": [
+      ["1学期","細胞・生物の体のつくり",[1,5]],["1学期","植物・動物の生殖と遺伝の基礎",[6,10]],["1学期","化学変化と原子・分子",[11,16]],
+      ["2学期","化学変化と物質の質量",[1,5]],["2学期","電流と回路（オームの法則）",[6,11]],["2学期","電流と磁界・電磁誘導",[12,15]],["2学期","天気の変化・前線",[16,18]],
+      ["3学期","日本の天気・気象観測",[1,7]]
+    ],
+    "社会": [
+      ["1学期","歴史：安土桃山・江戸時代",[1,6]],["1学期","歴史：欧米の市民革命と産業革命",[7,11]],["1学期","歴史：明治維新と近代日本",[12,16]],
+      ["2学期","歴史：帝国主義と第一次世界大戦",[1,5]],["2学期","歴史：大正デモクラシー・昭和恐慌",[6,10]],["2学期","歴史：第二次世界大戦",[11,15]],["2学期","地理：世界と日本の結びつき",[16,18]],
+      ["3学期","地理・歴史 総復習",[1,7]]
+    ]
+  },
+  "中3": {
+    "数学": [
+      ["1学期","多項式の計算・因数分解",[1,5]],["1学期","平方根",[6,9]],["1学期","二次方程式",[10,14]],["1学期","関数 y=ax²",[15,16]],
+      ["2学期","図形：相似の条件と証明",[1,6]],["2学期","図形：円の性質",[7,10]],["2学期","三平方の定理",[11,14]],["2学期","標本調査",[15,16]],
+      ["3学期","入試対策・総合演習",[1,10]]
+    ],
+    "国語": [
+      ["1学期","論説・評論文の読解",[1,5]],["1学期","小説・物語の読解（近現代）",[6,10]],["1学期","漢字・語彙⑤",[11,13]],["1学期","古文（源氏物語・平家物語）",[14,16]],
+      ["2学期","漢文（漢詩・故事成語）",[1,5]],["2学期","入試作文・意見文対策",[6,10]],["2学期","文法総まとめ（品詞・文節）",[11,14]],["2学期","漢字・語彙⑥",[15,16]],
+      ["3学期","入試対策・長文読解演習",[1,10]]
+    ],
+    "英語": [
+      ["1学期","受動態",[1,4]],["1学期","現在完了形（継続・経験・完了）",[5,9]],["1学期","不定詞②（疑問詞+to / 原形不定詞）",[10,13]],["1学期","分詞（現在分詞・過去分詞の形容詞的用法）",[14,16]],
+      ["2学期","関係代名詞（who / which / that）",[1,5]],["2学期","間接疑問文・付加疑問文",[6,9]],["2学期","仮定法（if 構文）",[10,12]],["2学期","長文読解・英作文演習",[13,16]],
+      ["3学期","入試対策・総合演習",[1,10]]
+    ],
+    "理科": [
+      ["1学期","生命の連続性（遺伝・DNA）",[1,5]],["1学期","生態系・環境と生物",[6,9]],["1学期","水溶液とイオン・電解質",[10,14]],["1学期","酸・アルカリと中和",[15,16]],
+      ["2学期","物体の運動（速さ・加速度）",[1,5]],["2学期","仕事とエネルギー・力学的エネルギー",[6,9]],["2学期","天体の動き・太陽系",[10,14]],["2学期","宇宙の広がり",[15,16]],
+      ["3学期","入試対策・総合演習",[1,10]]
+    ],
+    "社会": [
+      ["1学期","歴史：戦後の民主化と冷戦",[1,5]],["1学期","歴史：高度経済成長と現代",[6,9]],["1学期","公民：現代社会と私たちの生活",[10,13]],["1学期","公民：民主主義と日本国憲法",[14,16]],
+      ["2学期","公民：国会・内閣・裁判所",[1,5]],["2学期","公民：地方自治・財政と租税",[6,9]],["2学期","公民：経済のしくみ・消費者",[10,13]],["2学期","公民：国際社会と平和",[14,16]],
+      ["3学期","入試対策・地歴公民 総合演習",[1,10]]
+    ]
+  }
+};
+
+// ─── ユーティリティ ────────────────────────────────────────────────────────
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
+function toYMD(d) { return d.toISOString().slice(0,10); }
+function sumLog(log, fn) { return (log||[]).filter(fn).reduce((a,b) => a+(b.min||0), 0); }
+function getTerm() {
+  const m = new Date().getMonth()+1;
+  if (m>=4 && m<=7) return "1学期";
+  if (m>=9 && m<=12) return "2学期";
+  return "3学期";
+}
+function getWeekKey(d) {
+  const c = new Date(d); const dow = c.getDay();
+  c.setDate(c.getDate()-(dow===0?6:dow-1)); c.setHours(0,0,0,0);
+  return toYMD(c);
+}
+function getMonthKey(d) { return new Date(d).toISOString().slice(0,7); }
+
+// 今週の月〜金の日付を返す（offsetは週のずれ）
+function getWeekdayDates(offset=0) {
+  const today = new Date();
+  const dow = today.getDay();
+  const mon = new Date(today);
+  mon.setDate(today.getDate()-(dow===0?6:dow-1)+offset*7);
+  mon.setHours(0,0,0,0);
+  const days = [];
+  for (let i=0; i<5; i++) {
+    const d = new Date(mon);
+    d.setDate(mon.getDate()+i);
+    days.push(d);
+  }
+  const fmt = d => `${d.getMonth()+1}/${d.getDate()}`;
+  const fri = days[4];
+  return { start:mon, end:fri, label:`${fmt(mon)}（月）〜${fmt(fri)}（金）`, key:toYMD(mon), days };
+}
+
+function getUnits(grade, sub) {
+  const g = UNITS[grade];
+  if (!g) return [];
+  return (g[sub]||[]).map(u => ({ t:u[0], u:u[1], w:u[2] }));
+}
+
+function isWeekend(date) {
+  const dow = date.getDay();
+  return dow===0 || dow===6;
+}
+
+function enc(s) { try { return btoa(unescape(encodeURIComponent(JSON.stringify(s)))); } catch(e) { return ""; } }
+function dec(c) { try { return JSON.parse(decodeURIComponent(escape(atob(c.trim())))); } catch(e) { return null; } }
+
+// ─── 学習速度スコア計算（進捗率・正解率・連続学習日数を元に）
+function calcSpeedScore(state) {
+  const totalQ = state.total||0;
+  const correct = state.correct||0;
+  const accuracy = totalQ>0 ? correct/totalQ : 0;
+  const streak = state.streak||0;
+  const progressKeys = Object.keys(state.unitProgress||{}).length;
+  // 0=slow, 1=normal, 2=fast
+  if (accuracy >= 0.8 && streak >= 5 && progressKeys >= 5) return "fast";
+  if (accuracy <= 0.4 || streak <= 1) return "slow";
+  return "normal";
+}
+
+async function stLoad(k) {
+  try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : null; }
+  catch(e) { return null; }
+}
+async function stSave(k, v) {
+  try { localStorage.setItem(k, JSON.stringify(v)); } catch(e) {}
+}
+
+async function callAI(messages, system, wantJson=false) {
+  try {
+    const reqBody = { model:"claude-sonnet-4-6", max_tokens:1000, messages:messages };
+    if(system) reqBody.system = system;
+    const apiKey = window._ANTHROPIC_KEY || localStorage.getItem("anthropic_api_key") || "";
+    if(!apiKey) return wantJson ? null : "APIキーが設定されていません";
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method:"POST",
+      headers:{
+        "Content-Type":"application/json",
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01",
+        "anthropic-dangerous-direct-browser-access": "true"
+      },
+      body:JSON.stringify(reqBody)
+    });
+    let raw = "";
+    try { raw = await res.text(); } catch(e) { return wantJson ? null : "read error: "+e.message; }
+    if(!raw) return wantJson ? null : "空レスポンス(HTTP "+res.status+")";
+    let d;
+    try { d = JSON.parse(raw); } catch(e) { return wantJson ? null : "HTTP"+res.status+" raw: "+raw.slice(0,300); }
+    if(d.error) return wantJson ? null : "APIエラー("+res.status+"): "+JSON.stringify(d.error);
+    if(!d.content || !Array.isArray(d.content)) return wantJson ? null : "不正応答("+res.status+"): "+JSON.stringify(d).slice(0,300);
+    const text = d.content.map(function(b){ return b.text || ""; }).join("").trim();
+    if(!wantJson) return text;
+    const s = text.indexOf("{");
+    const e = text.lastIndexOf("}");
+    const clean = (s !== -1 && e > s) ? text.slice(s, e+1) : text;
+    try { return JSON.parse(clean); } catch(e1) { return null; }
+  } catch(e) {
+    return wantJson ? null : "fetchエラー: "+e.message;
+  }
+}
+
+
+function fileToB64(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result.split(",")[1]);
+    r.onerror = rej;
+    r.readAsDataURL(file);
+  });
+}
+
+function initState(name, grade, weak, examLevel) {
+  return {
+    name, grade, weak, examLevel,
+    scores:{ "数学":3,"国語":3,"英語":3,"理科":3,"社会":3 },
+    unitProgress:{}, weakMap:{}, totalMin:0, correct:0, total:0,
+    streak:0, lastDate:null, weekPlans:{}, photoLog:[],
+    studyLog:[], testScores:[], quizHistory:[], assignments:[], materials:[],
+    studySpeed:"normal"
+  };
+}
+
+// ─── スタイル ─────────────────────────────────────────────────────────────
+const S = {
+  page:{ padding:"0 16px 100px" },
+  card:{ background:"#fff", borderRadius:20, padding:18, marginTop:12, boxShadow:"0 4px 20px rgba(0,0,0,.06)", border:"1px solid #f0f0f0" },
+  ctitle:{ fontWeight:800, fontSize:13, color:"#666", marginBottom:12, letterSpacing:.5, textTransform:"uppercase" },
+  back:{ background:"none", border:"none", color:"#4361ee", fontSize:14, fontWeight:800, cursor:"pointer", padding:"16px 0 8px", display:"block" },
+  ptitle:{ fontSize:22, fontWeight:900, color:"#1a1a2e", marginBottom:16 },
+  bigbtn:{ display:"block", width:"100%", padding:"16px", color:"#fff", border:"none", borderRadius:16, fontSize:15, fontWeight:800, cursor:"pointer", marginTop:12, boxSizing:"border-box", letterSpacing:.5 },
+  tab:{ flex:1, padding:"10px 0", borderRadius:12, border:"none", cursor:"pointer", fontSize:16, fontWeight:700, background:"#f5f5f5" },
+  tabrow:{ display:"flex", gap:8, marginBottom:8 },
+  termBtn:{ padding:"7px 16px", borderRadius:20, border:"1.5px solid #e0e0e0", background:"#f5f5f5", cursor:"pointer", fontSize:12, fontWeight:700 },
+  sinput:{ width:"100%", padding:"13px 16px", borderRadius:14, border:"2px solid #e8eaf6", fontSize:15, boxSizing:"border-box", marginBottom:12, outline:"none", fontFamily:"inherit", background:"#fafafa" },
+  walert:{ background:"#FFF8E1", border:"1.5px solid #FFB300", color:"#E65100", borderRadius:12, padding:"10px 16px", fontSize:13, fontWeight:700, marginBottom:10 },
+  ansarea:{ width:"100%", marginTop:12, padding:14, borderRadius:14, border:"2px solid #e8e8e8", fontSize:14, boxSizing:"border-box", resize:"vertical", fontFamily:"inherit", background:"#fafafa", lineHeight:1.7 },
+  badge:{ fontSize:11, fontWeight:800, padding:"4px 12px", borderRadius:20, display:"inline-block" }
+};
+
+// ─── SetupScreen ──────────────────────────────────────────────────────────
+function SetupScreen({ onDone }) {
+  const [step, setStep] = useState(0);
+  const [name, setName] = useState("");
+  const [grade, setGrade] = useState("中1");
+  const [weak, setWeak] = useState([]);
+  const [exam, setExam] = useState("上位公立校");
+  const [speed, setSpeed] = useState("normal");
+
+  const toggleWeak = s => setWeak(w => w.includes(s) ? w.filter(x=>x!==s) : [...w,s]);
+
+  return (
+    <div style={{ minHeight:"100vh", background:"linear-gradient(160deg,#1a1a2e 0%,#16213e 50%,#0f3460 100%)", display:"flex", alignItems:"center", justifyContent:"center", padding:20 }}>
+      <div style={{ background:"rgba(255,255,255,.97)", borderRadius:28, padding:32, width:"100%", maxWidth:400, boxShadow:"0 32px 80px rgba(0,0,0,.35)" }}>
+        {step===0 && (
+          <div>
+            <div style={{ fontSize:60, textAlign:"center", marginBottom:8 }}>🎓</div>
+            <h1 style={{ fontSize:26, fontWeight:900, color:"#1a1a2e", textAlign:"center", margin:"8px 0 4px" }}>AI家庭教師</h1>
+            <p style={{ color:"#888", fontSize:13, textAlign:"center", marginBottom:24, lineHeight:1.6 }}>平日専用カリキュラム<br/>小6〜中3 教科書準拠</p>
+            <p style={{ fontSize:12, fontWeight:800, color:"#888", marginBottom:10 }}>学年を選んでね</p>
+            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10, marginBottom:20 }}>
+              {GRADES.map(g => (
+                <button key={g} style={{ padding:"16px 8px", borderRadius:16, border:grade===g?"none":"2px solid #e8e8e8", background:grade===g?GC[g]:"#f8f8f8", color:grade===g?"#fff":"#333", cursor:"pointer", fontWeight:800, fontSize:13 }} onClick={()=>setGrade(g)}>{g==="小6復習"?"小6\n(中学準備)":g}</button>
+              ))}
+            </div>
+            <button style={{...S.bigbtn, background:"#4361ee"}} onClick={()=>setStep(1)}>次へ →</button>
+          </div>
+        )}
+        {step===1 && (
+          <div>
+            <div style={{ fontSize:60, textAlign:"center", marginBottom:8 }}>👋</div>
+            <h2 style={{ fontSize:20, fontWeight:900, color:"#333", textAlign:"center", margin:"12px 0 20px" }}>名前を教えてね！</h2>
+            <input style={S.sinput} placeholder="田中 太郎" value={name} onChange={e=>setName(e.target.value)} />
+            <button style={{...S.bigbtn, background:"#4361ee", opacity:name?1:0.4}} disabled={!name} onClick={()=>setStep(2)}>次へ →</button>
+          </div>
+        )}
+        {step===2 && (
+          <div>
+            <div style={{ fontSize:60, textAlign:"center", marginBottom:8 }}>📊</div>
+            <h2 style={{ fontSize:19, fontWeight:900, color:"#333", textAlign:"center", margin:"12px 0 20px" }}>苦手科目は？（複数OK）</h2>
+            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10, marginBottom:20 }}>
+              {SUBS.map(s => (
+                <button key={s} style={{ padding:"14px", borderRadius:14, cursor:"pointer", fontWeight:700, fontSize:13, background:weak.includes(s)?SM[s].c:"#f5f5f5", color:weak.includes(s)?"#fff":"#333", border:weak.includes(s)?"none":"2px solid #e8e8e8" }} onClick={()=>toggleWeak(s)}>{SM[s].e} {s}</button>
+              ))}
+            </div>
+            <button style={{...S.bigbtn, background:"#4361ee"}} onClick={()=>setStep(3)}>次へ →</button>
+          </div>
+        )}
+        {step===3 && (
+          <div>
+            <div style={{ fontSize:60, textAlign:"center", marginBottom:8 }}>⚡</div>
+            <h2 style={{ fontSize:19, fontWeight:900, color:"#333", textAlign:"center", margin:"12px 0 20px" }}>学習ペースは？</h2>
+            {Object.entries(SPEED_LABELS).map(([k,l]) => (
+              <button key={k} style={{ display:"block", width:"100%", padding:"14px 16px", borderRadius:14, border:speed===k?"none":"2px solid #e8e8e8", background:speed===k?"#4361ee":"#f8f8f8", color:speed===k?"#fff":"#333", cursor:"pointer", fontSize:13, fontWeight:700, textAlign:"left", marginBottom:10 }} onClick={()=>setSpeed(k)}>
+                {k==="slow"?"🐢 ":k==="normal"?"🚶 ":"🏃 "}{l}
+              </button>
+            ))}
+            <button style={{...S.bigbtn, background:"#4361ee"}} onClick={()=>grade==="中3"?setStep(4):setStep(5)}>次へ →</button>
+          </div>
+        )}
+        {step===4 && (
+          <div>
+            <div style={{ fontSize:60, textAlign:"center", marginBottom:8 }}>🏫</div>
+            <h2 style={{ fontSize:19, fontWeight:900, color:"#333", textAlign:"center", margin:"12px 0 20px" }}>志望校レベルは？</h2>
+            <div style={{ display:"flex", flexDirection:"column", gap:10, marginBottom:20 }}>
+              {EXAM_LV.map(l => (
+                <button key={l} style={{ display:"block", width:"100%", padding:"14px", borderRadius:14, border:exam===l?"none":"2px solid #e8e8e8", background:exam===l?"#2d6a4f":"#f8f8f8", color:exam===l?"#fff":"#333", cursor:"pointer", fontSize:13, fontWeight:700 }} onClick={()=>setExam(l)}>{l}</button>
+              ))}
+            </div>
+            <button style={{...S.bigbtn, background:"#4361ee"}} onClick={()=>setStep(5)}>次へ →</button>
+          </div>
+        )}
+        {step===5 && (
+          <div>
+            <div style={{ fontSize:60, textAlign:"center", marginBottom:8 }}>🎉</div>
+            <h2 style={{ fontSize:19, fontWeight:900, color:"#333", textAlign:"center", margin:"12px 0 20px" }}>{name}さん、一緒にがんばろう！</h2>
+            <div style={{ background:"#f5f7ff", borderRadius:16, padding:16, marginBottom:20 }}>
+              {[["学年",grade],["苦手科目",weak.length?weak.join("・"):"なし"],["学習ペース",SPEED_LABELS[speed]],grade==="中3"&&["志望校",exam]].filter(Boolean).map(([k,v],i) => (
+                <div key={i} style={{ display:"flex", justifyContent:"space-between", padding:"8px 0", borderBottom:"1px solid #e8eaf6", fontSize:13 }}><span style={{color:"#888"}}>{k}</span><strong>{v}</strong></div>
+              ))}
+            </div>
+            <button style={{...S.bigbtn, background:"#4361ee"}} onClick={()=>onDone(initState(name,grade,weak,grade==="中3"?exam:null))}>学習スタート！🚀</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── SaveModal ────────────────────────────────────────────────────────────
+function SaveModal({ state, onClose, onLoad }) {
+  const code = enc(state);
+  const [inp, setInp] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [err, setErr] = useState("");
+
+  function copy() {
+    navigator.clipboard.writeText(code).then(()=>{ setCopied(true); setTimeout(()=>setCopied(false),2000); });
+  }
+  function restore() {
+    const s = dec(inp);
+    if (s && s.name) { onLoad(s); onClose(); } else { setErr("コードが正しくありません"); }
+  }
+
+  return (
+    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,.6)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:200, padding:20 }}>
+      <div style={{ background:"#fff", borderRadius:24, padding:28, width:"100%", maxWidth:400, maxHeight:"90vh", overflowY:"auto" }}>
+        <div style={{ fontSize:18, fontWeight:900, color:"#333", marginBottom:20, textAlign:"center" }}>💾 セーブ／ロード</div>
+        <div style={{ fontSize:12, fontWeight:800, color:"#666", marginBottom:8 }}>📤 セーブコード</div>
+        <div style={{ background:"#f5f5f5", borderRadius:10, padding:12, fontSize:10, wordBreak:"break-all", maxHeight:70, overflowY:"auto", marginBottom:10, fontFamily:"monospace" }}>{code}</div>
+        <button style={{...S.bigbtn, background:copied?"#2d6a4f":"#4361ee", marginTop:0}} onClick={copy}>{copied?"✅ コピーしました！":"コードをコピー"}</button>
+        <div style={{ height:1, background:"#eee", margin:"20px 0" }} />
+        <div style={{ fontSize:12, fontWeight:800, color:"#666", marginBottom:8 }}>📥 コードを貼り付けて復元</div>
+        <textarea style={{ width:"100%", padding:12, borderRadius:10, border:"1.5px solid #ddd", fontSize:12, boxSizing:"border-box", resize:"vertical", fontFamily:"monospace", marginBottom:8 }} rows={3} placeholder="セーブコードを貼り付け…" value={inp} onChange={e=>{setInp(e.target.value);setErr("");}} />
+        {err && <div style={{color:"#e63946",fontSize:12,marginBottom:8}}>{err}</div>}
+        <button style={{...S.bigbtn, background:"#2a9d8f", marginTop:0, opacity:inp.trim()?1:0.4}} disabled={!inp.trim()} onClick={restore}>データを復元する</button>
+        <button style={{...S.bigbtn, background:"#eee", color:"#666", marginTop:8}} onClick={onClose}>閉じる</button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Dashboard ────────────────────────────────────────────────────────────
+function Dashboard({ state, onNav, onLoad, onUpdate }) {
+  const [showSave, setShowSave] = useState(false);
+  const avg = (Object.values(state.scores).reduce((a,b)=>a+b,0)/5).toFixed(1);
+  const gc = GC[state.grade]||"#4361ee";
+  const today = new Date();
+  const todayKey = toYMD(today);
+  const weekKey = getWeekKey(today);
+  const todayMin = sumLog(state.studyLog, e=>e.date===todayKey);
+  const weekMin = sumLog(state.studyLog, e=>getWeekKey(new Date(e.date))===weekKey);
+  const is6 = state.grade==="小6復習";
+  const term = is6?"小6復習中":getTerm();
+  const termUnits = is6
+    ? SUBS.reduce((acc,s)=>acc.concat(getUnits(state.grade,s)),[])
+    : SUBS.reduce((acc,s)=>acc.concat(getUnits(state.grade,s).filter(u=>u.t===term)),[]);
+  const termDone = termUnits.filter(u=>(state.unitProgress||{})[state.grade+"_"+u.u]).length;
+  const termPct = termUnits.length>0 ? Math.round(termDone/termUnits.length*100) : 0;
+  const upcoming = (state.assignments||[]).filter(a=>{
+    if(a.done) return false;
+    const diff = (new Date(a.dueDate)-today)/86400000;
+    return diff>=0 && diff<=7;
+  }).sort((a,b)=>new Date(a.dueDate)-new Date(b.dueDate));
+
+  const autoSpeed = calcSpeedScore(state);
+
+  const navItems = [
+    {l:"✏️\n問題演習", s:"study", bg:"#4361ee"},
+    {l:"🧪\n小テスト", s:"quiz", bg:"#e63946"},
+    {l:"📷\n写真採点", s:"photo", bg:"#2a9d8f"},
+    {l:"💬\n質問する", s:"chat", bg:"#e76f51"},
+    {l:"📅\n週カリキュラム", s:"curriculum", bg:"#2d6a4f"},
+    {l:"📋\n課題管理", s:"assignments", bg:"#7b2d8b"},
+    {l:"📚\n教材管理", s:"materials", bg:"#0077b6"},
+    {l:"⏱\n学習記録", s:"studylog", bg:"#e64a19"},
+    {l:"📈\n成績グラフ", s:"scoregraph", bg:"#5d4037"},
+    {l:"📘\n単元を学ぶ", s:"units", bg:"#43a047"},
+  ];
+
+  return (
+    <div style={S.page}>
+      {showSave && <SaveModal state={state} onClose={()=>setShowSave(false)} onLoad={s=>{onLoad(s);setShowSave(false);}} />}
+      <div style={{ background:`linear-gradient(135deg,${gc}ee,${gc}99)`, padding:"24px 20px 20px", display:"flex", justifyContent:"space-between", alignItems:"center" }}>
+        <div>
+          <div style={{ fontSize:24, fontWeight:900, color:"#fff" }}>{state.name}さん</div>
+          <div style={{ color:"rgba(255,255,255,.85)", fontSize:13, marginTop:3 }}>{state.grade} · {term}</div>
+          {state.grade==="中3"&&state.examLevel&&<div style={{ color:"rgba(255,255,255,.75)", fontSize:12, marginTop:2 }}>🏫 {state.examLevel}</div>}
+          <div style={{ marginTop:6, background:"rgba(255,255,255,.2)", borderRadius:20, padding:"3px 12px", display:"inline-block", fontSize:11, color:"#fff", fontWeight:700 }}>
+            {autoSpeed==="fast"?"🏃 学習速度：速め":autoSpeed==="slow"?"🐢 学習速度：ゆっくり":"🚶 学習速度：標準"}（自動判定）
+          </div>
+        </div>
+        <div style={{ background:"rgba(255,255,255,.2)", borderRadius:18, padding:"12px 16px", textAlign:"center" }}>
+          <div style={{ fontSize:32, fontWeight:900, color:"#fff" }}>{avg}</div>
+          <div style={{ fontSize:10, color:"rgba(255,255,255,.85)" }}>平均内申</div>
+        </div>
+      </div>
+
+      <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10, margin:"12px 0 0" }}>
+        {[{n:todayMin,u:"分",l:"今日",c:gc},{n:weekMin,u:"分",l:"今週",c:"#2a9d8f"},{n:state.streak||0,u:"日",l:"連続",c:"#e76f51"}].map((x,i)=>(
+          <div key={i} style={{ background:"#fff", borderRadius:16, padding:"14px 6px", textAlign:"center", boxShadow:"0 3px 12px rgba(0,0,0,.07)" }}>
+            <div style={{ fontSize:22, fontWeight:900, color:x.c }}>{x.n}<span style={{fontSize:10}}>{x.u}</span></div>
+            <div style={{ fontSize:10, color:"#bbb", marginTop:2 }}>{x.l}</div>
+          </div>
+        ))}
+      </div>
+
+      <div style={S.card}>
+        <div style={S.ctitle}>{term}の進捗</div>
+        <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:4 }}>
+          <div style={{ flex:1, height:12, background:"#eee", borderRadius:99, overflow:"hidden" }}>
+            <div style={{ height:"100%", background:gc, width:termPct+"%", borderRadius:99, transition:"width .6s ease" }} />
+          </div>
+          <span style={{ fontWeight:900, color:gc, fontSize:14 }}>{termPct}%</span>
+        </div>
+        <div style={{ fontSize:11, color:"#bbb" }}>{termDone}/{termUnits.length}単元完了</div>
+      </div>
+
+      {upcoming.length>0 && (
+        <div style={{...S.card, borderLeft:"4px solid #e63946"}}>
+          <div style={S.ctitle}>⚠️ もうすぐ期限の課題</div>
+          {upcoming.slice(0,3).map((a,i)=>{
+            const m2 = SM[a.sub]||{e:"📋",c:"#888"};
+            const days = Math.ceil((new Date(a.dueDate)-today)/86400000);
+            const uc = days<=0?"#e63946":days<=2?"#ff6b35":"#e76f51";
+            return (
+              <div key={i} style={{ display:"flex", alignItems:"center", gap:8, marginBottom:8 }}>
+                <span style={{fontSize:16}}>{m2.e}</span>
+                <div style={{flex:1}}>
+                  <div style={{fontSize:13,fontWeight:700}}>{a.title}</div>
+                  <div style={{fontSize:11,color:"#aaa"}}>{a.sub}・約{a.estMin}分</div>
+                </div>
+                <span style={{ background:uc, color:"#fff", fontSize:10, fontWeight:800, padding:"3px 10px", borderRadius:20 }}>{days<=0?"今日!":days+"日後"}</span>
+              </div>
+            );
+          })}
+          <button style={{ display:"block", width:"100%", padding:"10px", background:"#fff", color:"#e63946", border:"1.5px solid #e63946", borderRadius:12, fontSize:13, fontWeight:700, cursor:"pointer", marginTop:8 }} onClick={()=>onNav("assignments")}>課題一覧を見る</button>
+        </div>
+      )}
+
+      <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:10, margin:"14px 0 0" }}>
+        {navItems.map(x=>(
+          <button key={x.s} style={{ padding:"16px 4px", color:"#fff", border:"none", borderRadius:18, fontSize:11, fontWeight:800, cursor:"pointer", lineHeight:1.7, whiteSpace:"pre", background:x.bg }} onClick={()=>onNav(x.s)}>{x.l}</button>
+        ))}
+      </div>
+      <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10, marginTop:10 }}>
+        <button style={{ padding:"16px", color:"#fff", border:"none", borderRadius:18, fontSize:12, fontWeight:800, cursor:"pointer", background:"#9c27b0" }} onClick={()=>onNav("scores")}>{"📝\n成績更新"}</button>
+        {state.grade==="中3" && <button style={{ padding:"16px", color:"#fff", border:"none", borderRadius:18, fontSize:12, fontWeight:800, cursor:"pointer", background:"#1b5e20" }} onClick={()=>onNav("exam")}>{"🏆\n受験モード"}</button>}
+      </div>
+      <button style={{ display:"block", width:"100%", padding:"14px", background:"#fff", color:"#4361ee", border:"2px solid #4361ee", borderRadius:16, fontSize:13, fontWeight:800, cursor:"pointer", marginTop:12 }} onClick={()=>setShowSave(true)}>💾 セーブコード</button>
+    </div>
+  );
+}
+
+// ─── QuizScreen（小テスト機能）─────────────────────────────────────────
+function QuizScreen({ state, onBack, onUpdate }) {
+  const [sub, setSub] = useState((state.weak||[])[0]||"数学");
+  const [quizReady, setQuizReady] = useState(false);
+  const [questions, setQuestions] = useState([]);
+  const [current, setCurrent] = useState(0);
+  const [answers, setAnswers] = useState({});
+  const [results, setResults] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [inputAns, setInputAns] = useState("");
+  const [quizCount, setQuizCount] = useState(5);
+  const m = SM[sub];
+
+  async function startQuiz() {
+    setLoading(true); setQuizReady(false); setResults(null); setAnswers({}); setCurrent(0);
+    const autoSpeed = calcSpeedScore(state);
+    const diff = autoSpeed==="fast"?"やや難しめ":autoSpeed==="slow"?"基礎〜標準":"標準";
+    const term = getTerm();
+    const prompt = `${state.grade}の${sub}・${term}の小テストを${quizCount}問作ってください。
+難易度：${diff}。学校のテストに出やすい問題。
+JSON形式のみ：{"questions":[{"q":"問題文","a":"正解（短く）","hint":"ヒント20字"}]}`;
+    const raw = await callAI([{role:"user",content:prompt}], "中学校教師。短い答えで採点しやすい問題を作る。JSON形式のみ。", true);
+    if (raw && raw.questions) {
+      setQuestions(raw.questions);
+      setQuizReady(true);
+    }
+    setLoading(false);
+  }
+
+  async function submitAnswer() {
+    const q = questions[current];
+    const userAns = inputAns.trim();
+    // AIで採点
+    const raw = await callAI(
+      [{role:"user",content:`問題:${q.q}\n正解:${q.a}\n生徒の答え:${userAns}`}],
+      `採点してJSON形式のみ:{"ok":true/false,"comment":"採点コメント40字"}`,
+      true
+    );
+    const ok = raw ? raw.ok : userAns===q.a;
+    const newAnswers = {...answers, [current]:{ userAns, ok, comment:raw?.comment||"" }};
+    setAnswers(newAnswers);
+    setInputAns("");
+    if (current<questions.length-1) {
+      setCurrent(current+1);
+    } else {
+      // 全問終了 → 結果まとめ
+      const score = Object.values(newAnswers).filter(a=>a.ok).length;
+      const totalQ = questions.length;
+      const entry = {
+        id:uid(), date:toYMD(new Date()), sub, score, totalQ,
+        pct:Math.round(score/totalQ*100), questions:questions.map((qq,i)=>({...qq,...(newAnswers[i]||{})}))
+      };
+      const newHistory = [...(state.quizHistory||[]), entry].slice(-50);
+      const addMin = Math.max(3, quizCount*2);
+      const newLog = [...(state.studyLog||[]), {date:toYMD(new Date()),type:"quiz",label:`${sub}小テスト(${quizCount}問)`,min:addMin,sub}].slice(-500);
+      onUpdate({...state, quizHistory:newHistory, studyLog:newLog, totalMin:(state.totalMin||0)+addMin, correct:(state.correct||0)+score, total:(state.total||0)+totalQ});
+      setResults({...entry, detailAnswers:newAnswers});
+    }
+  }
+
+  const gc = GC[state.grade]||"#4361ee";
+
+  return (
+    <div style={S.page}>
+      <button style={S.back} onClick={onBack}>← 戻る</button>
+      <h2 style={S.ptitle}>🧪 小テスト</h2>
+
+      {!quizReady && !results && (
+        <div>
+          <div style={S.card}>
+            <div style={S.ctitle}>科目を選ぼう</div>
+            <div style={S.tabrow}>
+              {SUBS.map(s=>(
+                <button key={s} style={{...S.tab, background:sub===s?SM[s].c:"#f5f5f5", color:sub===s?"#fff":"#333"}} onClick={()=>setSub(s)}>{SM[s].e}</button>
+              ))}
+            </div>
+          </div>
+          <div style={S.card}>
+            <div style={S.ctitle}>問題数</div>
+            <div style={{ display:"flex", gap:10 }}>
+              {[3,5,10].map(n=>(
+                <button key={n} style={{ flex:1, padding:"14px", borderRadius:14, border:"none", fontWeight:800, fontSize:14, cursor:"pointer", background:quizCount===n?m.c:"#f5f5f5", color:quizCount===n?"#fff":"#333" }} onClick={()=>setQuizCount(n)}>{n}問</button>
+              ))}
+            </div>
+          </div>
+
+          {/* 過去の小テスト履歴 */}
+          {(state.quizHistory||[]).filter(q=>q.sub===sub).length>0 && (
+            <div style={S.card}>
+              <div style={S.ctitle}>📊 {sub}の小テスト履歴</div>
+              {[...(state.quizHistory||[])].filter(q=>q.sub===sub).reverse().slice(0,5).map((q,i)=>{
+                const col = q.pct>=80?"#2d6a4f":q.pct>=60?"#e76f51":"#e63946";
+                return (
+                  <div key={i} style={{ display:"flex", alignItems:"center", justifyContent:"space-between", padding:"8px 0", borderBottom:"1px solid #f5f5f5" }}>
+                    <div>
+                      <div style={{fontSize:13,fontWeight:700}}>{q.date}</div>
+                      <div style={{fontSize:11,color:"#aaa"}}>{q.totalQ}問中</div>
+                    </div>
+                    <div style={{ background:col, color:"#fff", fontSize:14, fontWeight:900, padding:"5px 14px", borderRadius:20 }}>{q.pct}%</div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <button style={{...S.bigbtn, background:m.c}} onClick={startQuiz} disabled={loading}>{loading?"問題を作成中…🤖":"小テストを始める！"}</button>
+        </div>
+      )}
+
+      {quizReady && !results && questions.length>0 && (
+        <div>
+          <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:12 }}>
+            <div style={{ flex:1, height:8, background:"#eee", borderRadius:99, overflow:"hidden" }}>
+              <div style={{ height:"100%", background:m.c, width:`${(current/questions.length)*100}%`, borderRadius:99, transition:"width .4s" }} />
+            </div>
+            <span style={{fontWeight:800, color:m.c, fontSize:13}}>{current+1}/{questions.length}</span>
+          </div>
+
+          <div style={{...S.card, border:`2px solid ${m.c}`}}>
+            <div style={{ fontSize:11, fontWeight:800, color:m.d, marginBottom:10 }}>
+              {m.e} {sub} · 問{current+1}
+            </div>
+            <div style={{ fontSize:16, lineHeight:1.8, color:"#333", fontWeight:600, marginBottom:16 }}>{questions[current].q}</div>
+
+            {answers[current] ? (
+              // 回答済み
+              <div style={{ background:answers[current].ok?"#e8f5e9":"#ffebee", borderRadius:12, padding:14 }}>
+                <div style={{ fontSize:16, fontWeight:900, color:answers[current].ok?"#2d6a4f":"#e63946", marginBottom:6 }}>
+                  {answers[current].ok?"✅ 正解！":"❌ 不正解"}
+                </div>
+                <div style={{fontSize:13, color:"#555", marginBottom:6}}>あなたの答え：<strong>{answers[current].userAns||"（未記入）"}</strong></div>
+                <div style={{fontSize:13, color:"#333"}}>正解：<strong>{questions[current].a}</strong></div>
+                {answers[current].comment && <div style={{fontSize:12,color:"#666",marginTop:8,lineHeight:1.6}}>{answers[current].comment}</div>}
+                {current<questions.length-1
+                  ? <button style={{...S.bigbtn, background:m.c, marginTop:10}} onClick={()=>setCurrent(current+1)}>次の問題へ →</button>
+                  : <button style={{...S.bigbtn, background:"#2d6a4f", marginTop:10}} onClick={()=>{
+                      const score = Object.values(answers).filter(a=>a.ok).length;
+                      const totalQ = questions.length;
+                      const entry = {id:uid(),date:toYMD(new Date()),sub,score,totalQ,pct:Math.round(score/totalQ*100),questions:questions.map((qq,i)=>({...qq,...(answers[i]||{})}))};
+                      const newHistory=[...(state.quizHistory||[]),entry].slice(-50);
+                      const addMin=Math.max(3,quizCount*2);
+                      const newLog=[...(state.studyLog||[]),{date:toYMD(new Date()),type:"quiz",label:`${sub}小テスト(${quizCount}問)`,min:addMin,sub}].slice(-500);
+                      onUpdate({...state,quizHistory:newHistory,studyLog:newLog,totalMin:(state.totalMin||0)+addMin,correct:(state.correct||0)+score,total:(state.total||0)+totalQ});
+                      setResults({...entry,detailAnswers:answers});
+                    }}>結果を見る 🎯</button>
+                }
+              </div>
+            ) : (
+              <div>
+                <textarea style={S.ansarea} rows={3} placeholder="答えを入力…" value={inputAns} onChange={e=>setInputAns(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&e.ctrlKey)submitAnswer();}} />
+                <div style={{fontSize:11,color:"#bbb",marginBottom:4,textAlign:"right"}}>Ctrl+Enter でも送信できます</div>
+                {questions[current].hint && (
+                  <div style={{ background:"#fff8e1", borderRadius:10, padding:"8px 12px", marginBottom:8, fontSize:12, color:"#e65100" }}>💡 ヒント：{questions[current].hint}</div>
+                )}
+                <button style={{...S.bigbtn, background:m.c, opacity:inputAns.trim()?1:0.4}} disabled={!inputAns.trim()} onClick={submitAnswer}>回答する</button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {results && (
+        <div>
+          <div style={{ background:results.pct>=80?"linear-gradient(135deg,#2d6a4f,#1b5e20)":results.pct>=60?"linear-gradient(135deg,#e76f51,#bf360c)":"linear-gradient(135deg,#e63946,#b71c1c)", borderRadius:20, padding:24, textAlign:"center", color:"#fff", marginBottom:12 }}>
+            <div style={{fontSize:12,opacity:.8,marginBottom:4}}>テスト結果</div>
+            <div style={{fontSize:56,fontWeight:900}}>{results.score}<span style={{fontSize:20}}>/{results.totalQ}問</span></div>
+            <div style={{fontSize:28,fontWeight:900,marginTop:4}}>{results.pct}%</div>
+            <div style={{fontSize:14,marginTop:8,opacity:.9}}>
+              {results.pct>=90?"🌟 素晴らしい！完璧です！":results.pct>=70?"👏 よくできました！":results.pct>=50?"💪 もう少し！復習しよう！":"📚 一緒に復習しよう！"}
+            </div>
+          </div>
+
+          {results.questions.map((q,i)=>(
+            <div key={i} style={{...S.card, borderLeft:`4px solid ${(results.detailAnswers[i]?.ok)?"#2d6a4f":"#e63946"}`, marginTop:8}}>
+              <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}>
+                <span style={{fontWeight:800,fontSize:12,color:"#666"}}>問{i+1}</span>
+                <span style={{fontSize:18,fontWeight:900,color:(results.detailAnswers[i]?.ok)?"#2d6a4f":"#e63946"}}>{(results.detailAnswers[i]?.ok)?"✅":"❌"}</span>
+              </div>
+              <div style={{fontSize:13,color:"#333",marginBottom:4}}>{q.q}</div>
+              <div style={{fontSize:12,color:"#666"}}>正解：<strong>{q.a}</strong></div>
+              {results.detailAnswers[i]?.comment && <div style={{fontSize:12,color:"#888",marginTop:4}}>{results.detailAnswers[i].comment}</div>}
+            </div>
+          ))}
+
+          <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10, marginTop:12 }}>
+            <button style={{...S.bigbtn, background:m.c, marginTop:0}} onClick={()=>{setQuizReady(false);setResults(null);setQuestions([]);setAnswers({});setCurrent(0);}}>もう一度やる</button>
+            <button style={{...S.bigbtn, background:"#555", marginTop:0}} onClick={onBack}>ホームへ</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── CurriculumScreen（平日のみ・進捗連動）───────────────────────────────
+function CurriculumScreen({ state, onBack, onUpdate }) {
+  const [weekOffset, setWeekOffset] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const week = getWeekdayDates(weekOffset);
+  const gc = GC[state.grade]||"#4361ee";
+  const autoSpeed = calcSpeedScore(state);
+  const speedLabel = SPEED_LABELS[autoSpeed];
+
+  const pendingA = (state.assignments||[]).filter(a=>{
+    if(a.done) return false;
+    const dd = new Date(a.dueDate);
+    const soon = new Date(week.end); soon.setDate(soon.getDate()+7);
+    return dd>=week.start && dd<=soon;
+  });
+
+  const termDoneUnits = Object.keys(state.unitProgress||{}).filter(k=>k.startsWith(state.grade+"_")).length;
+  const totalUnits = SUBS.reduce((acc,s)=>acc+getUnits(state.grade,s).length,0);
+  const progressPct = totalUnits>0 ? Math.round(termDoneUnits/totalUnits*100) : 0;
+  const correctRate = state.total>0 ? Math.round((state.correct||0)/state.total*100) : null;
+
+  async function gen() {
+    setLoading(true);
+    const term = getTerm();
+    const aList = pendingA.length
+      ? "\n【締め切り間近の課題】\n"+pendingA.map(a=>`・${a.title}（${a.sub}・期限${a.dueDate}・目安${a.estMin}分）`).join("\n")+"\n→ これらは必ず組み込むこと"
+      : "";
+    const weakInfo = (state.weak||[]).length ? `\n苦手科目: ${state.weak.join("・")}` : "";
+    const progressInfo = `\n現在の進捗率: ${progressPct}%（${termDoneUnits}/${totalUnits}単元）${correctRate!==null?` 正解率: ${correctRate}%`:""}`;
+    const speedInfo = `\n学習ペース（自動判定）: ${speedLabel}`;
+    const is6 = state.grade==="小6復習";
+    const gradeInfo = is6?"小学6年生（中学入学前の総復習）":`${state.grade}（${term}）内申:${JSON.stringify(state.scores)}`;
+
+    const prompt = `
+【対象】${gradeInfo}
+【週】${week.label}（月〜金の5日間のみ）
+${weakInfo}
+${progressInfo}
+${speedInfo}
+${aList}
+
+★ 重要ルール：
+・土曜・日曜は含めない。月〜金の5日間のみ
+・1日の合計は90〜120分（予習20分＋授業内容の復習30分＋問題演習30分＋課題処理20分の目安）
+・${autoSpeed==="slow"?"前の週の復習を厚めにする":autoSpeed==="fast"?"先取り学習や発展問題を含める":"標準的なペースで進める"}
+・学校の予習・復習・課題をそれぞれ別のstepとして必ず含める
+・週に1回（金曜日）は小テスト（5分）を入れること
+・topicは「教科書のp.○○〜p.○○」「問題集第○章○〜○問」など具体的に
+・学習ペースが「速め」なら先取り単元を含めてよい
+・progressPct（進捗率）が${progressPct}%なので${progressPct<30?"基礎定着を優先":progressPct>70?"応用・発展を取り入れ":"バランスよく"}進める
+
+5日間（月・火・水・木・金）のスケジュールをJSON形式のみで返してください：
+{"weekGoal":"今週の目標50字","studySpeed":"${autoSpeed}","days":[{"day":"月","sub":"科目","topic":"具体的な内容（ページ番号含む）","steps":["予習 0〜20分：○○（教科書p.○○を読む）","授業復習 20〜50分：○○","問題演習 50〜80分：○○（p.○○〜○○）","課題・まとめ 80〜${autoSpeed==="fast"?120:100}分：○○"],"tip":"コツ40字","isAssignment":false},…5日分],"cheer":"応援メッセージ30字","weeklyQuiz":"金曜に実施する小テスト科目と範囲30字"}`;
+
+    const raw = await callAI([{role:"user",content:prompt}], "プロの家庭教師。必ず平日5日間のみ作成。予習・復習・課題を分けて記載。JSON形式のみ返答。", true);
+    if (raw) {
+      const newPlans = {...(state.weekPlans||{})};
+      newPlans[week.key] = raw;
+      onUpdate({...state, weekPlans:newPlans});
+    }
+    setLoading(false);
+  }
+
+  const freshPlan = (state.weekPlans||{})[week.key]||null;
+
+  return (
+    <div style={S.page}>
+      <button style={S.back} onClick={onBack}>← 戻る</button>
+      <h2 style={S.ptitle}>📅 週間カリキュラム</h2>
+
+      {/* 週ナビゲーション */}
+      <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:12 }}>
+        <button style={{ padding:"10px 18px", borderRadius:12, border:"none", background:"#f0f0f0", cursor:"pointer", fontWeight:800, fontSize:18 }} onClick={()=>setWeekOffset(o=>o-1)}>‹</button>
+        <div style={{ flex:1, textAlign:"center" }}>
+          <div style={{ fontWeight:900, color:gc, fontSize:14 }}>{week.label}</div>
+          <div style={{ fontSize:11, color:"#bbb" }}>{weekOffset===0?"今週（月〜金）":weekOffset===1?"来週（月〜金）":weekOffset===-1?"先週（月〜金）":weekOffset>0?weekOffset+"週後（月〜金）":(-weekOffset)+"週前（月〜金）"}</div>
+        </div>
+        <button style={{ padding:"10px 18px", borderRadius:12, border:"none", background:"#f0f0f0", cursor:"pointer", fontWeight:800, fontSize:18 }} onClick={()=>setWeekOffset(o=>o+1)}>›</button>
+      </div>
+
+      {/* 進捗・学習速度情報 */}
+      <div style={S.card}>
+        <div style={S.ctitle}>📊 現在の学習状況</div>
+        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:8 }}>
+          <div style={{ background:"#f5f7ff", borderRadius:12, padding:"10px 8px", textAlign:"center" }}>
+            <div style={{fontSize:18,fontWeight:900,color:gc}}>{progressPct}%</div>
+            <div style={{fontSize:10,color:"#aaa"}}>単元進捗</div>
+          </div>
+          <div style={{ background:"#f5f7ff", borderRadius:12, padding:"10px 8px", textAlign:"center" }}>
+            <div style={{fontSize:18,fontWeight:900,color:"#2a9d8f"}}>{correctRate!==null?correctRate+"%":"—"}</div>
+            <div style={{fontSize:10,color:"#aaa"}}>正解率</div>
+          </div>
+          <div style={{ background:"#f5f7ff", borderRadius:12, padding:"10px 8px", textAlign:"center" }}>
+            <div style={{fontSize:14,fontWeight:900,color:autoSpeed==="fast"?"#e76f51":autoSpeed==="slow"?"#4361ee":"#2a9d8f"}}>{autoSpeed==="fast"?"🏃速め":autoSpeed==="slow"?"🐢ゆっくり":"🚶標準"}</div>
+            <div style={{fontSize:10,color:"#aaa"}}>学習速度</div>
+          </div>
+        </div>
+        <div style={{fontSize:11,color:"#aaa",marginTop:8}}>※学習速度は正解率・連続日数・進捗率から自動判定されます</div>
+      </div>
+
+      {/* 週末除外の注意 */}
+      <div style={{ background:"#e8f4fd", border:"1.5px solid #90caf9", borderRadius:14, padding:"10px 14px", marginBottom:12 }}>
+        <div style={{fontWeight:800,color:"#1565c0",fontSize:12}}>📅 土日は除外・平日5日間プランです</div>
+        <div style={{fontSize:11,color:"#1976d2",marginTop:3}}>1日90〜120分 ＝ 予習20分＋復習30分＋演習30分＋課題20分</div>
+      </div>
+
+      {pendingA.length>0 && (
+        <div style={{ background:"#fff8e1", border:"2px solid #ffb300", borderRadius:14, padding:"12px 14px", marginBottom:12 }}>
+          <div style={{fontWeight:800,color:"#e65100",fontSize:13,marginBottom:6}}>📋 この週〜翌週が期限の課題</div>
+          {pendingA.map((a,i)=>(
+            <div key={i} style={{fontSize:12,color:"#555",marginBottom:3}}>{(SM[a.sub]||{e:"📋"}).e} {a.title}（{a.dueDate}・{a.estMin}分）</div>
+          ))}
+          <div style={{fontSize:11,color:"#fb8c00",marginTop:6}}>↑ カリキュラム生成時に自動で組み込まれます</div>
+        </div>
+      )}
+
+      <button style={{...S.bigbtn, background:gc}} onClick={gen} disabled={loading}>
+        {loading?"作成中… ⏳":freshPlan?"この週を更新 🔄":"平日カリキュラムを生成！"}
+      </button>
+
+      {freshPlan && (
+        <div>
+          <div style={{ display:"flex", gap:10, alignItems:"center", background:"#e0f7f5", borderRadius:16, padding:14, margin:"12px 0 8px" }}>
+            <span style={{fontSize:24}}>🎯</span>
+            <div>
+              <div style={{fontSize:11,fontWeight:800,color:"#00695c"}}>今週の目標</div>
+              <div style={{fontSize:14,fontWeight:700,color:"#333",marginTop:2}}>{freshPlan.weekGoal}</div>
+            </div>
+          </div>
+
+          {freshPlan.weeklyQuiz && (
+            <div style={{ background:"#fce4ec", border:"1.5px solid #f48fb1", borderRadius:14, padding:"10px 14px", marginBottom:10 }}>
+              <div style={{fontWeight:800,color:"#880e4f",fontSize:12}}>🧪 今週の小テスト（金曜日）</div>
+              <div style={{fontSize:13,color:"#333",marginTop:4}}>{freshPlan.weeklyQuiz}</div>
+            </div>
+          )}
+
+          {(freshPlan.days||[]).map((d,i)=>{
+            const m2 = SM[d.sub]||{c:"#888",e:"📌"};
+            const isAss = d.isAssignment;
+            const dayColors = DAY_C;
+            const isFri = d.day==="金";
+            return (
+              <div key={i} style={{ background:"#fff", borderRadius:18, padding:18, marginBottom:14, boxShadow:"0 3px 16px rgba(0,0,0,.06)", borderLeft:`5px solid ${isAss?"#7b2d8b":isFri?"#e63946":dayColors[i]||"#888"}` }}>
+                <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:12 }}>
+                  <div style={{ width:40, height:40, borderRadius:99, background:isAss?"#7b2d8b":isFri?"#e63946":dayColors[i]||"#888", display:"flex", alignItems:"center", justifyContent:"center", color:"#fff", fontWeight:900, fontSize:16, flexShrink:0 }}>{d.day}</div>
+                  <div style={{flex:1}}>
+                    <div style={{fontWeight:800, color:isAss?"#7b2d8b":m2.c, fontSize:14}}>
+                      {isFri?"🧪 ":""}
+                      {isAss?"📋 ":""}{m2.e} {d.sub}
+                    </div>
+                    <div style={{fontSize:12,color:"#666",marginTop:1}}>{d.topic}</div>
+                  </div>
+                  <div style={{ background:isAss?"#7b2d8b":m2.c, color:"#fff", fontSize:10, fontWeight:800, padding:"4px 12px", borderRadius:20, flexShrink:0 }}>90〜120分</div>
+                </div>
+                {(d.steps||[]).length>0 && (
+                  <div style={{ background:"#f9f9fb", borderRadius:14, padding:"12px 14px", marginBottom:10 }}>
+                    {(d.steps||[]).map((step,si)=>{
+                      const isYoshu = step.includes("予習");
+                      const isFukushu = step.includes("復習");
+                      const isKadai = step.includes("課題");
+                      const isEnshu = step.includes("演習")||step.includes("練習");
+                      const stepColor = isYoshu?"#4361ee":isFukushu?"#2a9d8f":isKadai?"#e76f51":isEnshu?"#e63946":"#888";
+                      return (
+                        <div key={si} style={{ display:"flex", gap:10, alignItems:"flex-start", marginBottom:si<d.steps.length-1?8:0 }}>
+                          <div style={{ width:8, height:8, borderRadius:99, background:stepColor, marginTop:7, flexShrink:0 }} />
+                          <div style={{fontSize:13,color:"#333",lineHeight:1.7,flex:1}}>
+                            {isYoshu&&<span style={{background:"#e8ecff",color:"#4361ee",fontSize:10,fontWeight:700,padding:"1px 7px",borderRadius:10,marginRight:6}}>予習</span>}
+                            {isFukushu&&<span style={{background:"#e0f7f5",color:"#2a9d8f",fontSize:10,fontWeight:700,padding:"1px 7px",borderRadius:10,marginRight:6}}>復習</span>}
+                            {isKadai&&<span style={{background:"#fff3e0",color:"#e76f51",fontSize:10,fontWeight:700,padding:"1px 7px",borderRadius:10,marginRight:6}}>課題</span>}
+                            {isEnshu&&<span style={{background:"#ffebee",color:"#e63946",fontSize:10,fontWeight:700,padding:"1px 7px",borderRadius:10,marginRight:6}}>演習</span>}
+                            {step}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                <div style={{display:"flex",gap:6,alignItems:"flex-start"}}>
+                  <span style={{fontSize:14}}>💡</span>
+                  <div style={{fontSize:12,color:"#777",lineHeight:1.6}}>{d.tip}</div>
+                </div>
+                {isFri && (
+                  <div style={{ background:"#fce4ec", borderRadius:10, padding:"8px 12px", marginTop:8 }}>
+                    <div style={{fontSize:12,fontWeight:800,color:"#880e4f"}}>🧪 今週の振り返り小テスト（今週学んだ内容から5問）</div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          <div style={{ background:`linear-gradient(135deg,${gc},${gc}99)`, color:"#fff", borderRadius:16, padding:18, fontWeight:700, fontSize:14 }}>{"🌟 "+freshPlan.cheer}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── AssignmentsScreen ────────────────────────────────────────────────────
+function AssignmentsScreen({ state, onBack, onUpdate }) {
+  const [showAdd, setShowAdd] = useState(false);
+  const [fSub, setFSub] = useState("数学");
+  const [fTitle, setFTitle] = useState("");
+  const [fDue, setFDue] = useState(toYMD(new Date()));
+  const [fMin, setFMin] = useState("30");
+  const [fType, setFType] = useState("homework");
+  const [target, setTarget] = useState(null);
+  const [running, setRunning] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [startTs, setStartTs] = useState(null);
+  const timerRef = useRef(null);
+  const assignments = state.assignments||[];
+  const today = new Date();
+
+  useEffect(()=>{
+    if(running){ timerRef.current=setInterval(()=>setElapsed(Date.now()-startTs),500); }
+    else clearInterval(timerRef.current);
+    return ()=>clearInterval(timerRef.current);
+  },[running,startTs]);
+
+  function addA() {
+    if(!fTitle.trim()) return;
+    const a = {id:uid(),sub:fSub,title:fTitle,dueDate:fDue,estMin:parseInt(fMin)||30,done:false,type:fType,createdAt:toYMD(new Date())};
+    onUpdate({...state,assignments:[...assignments,a]});
+    setFTitle(""); setFMin("30"); setShowAdd(false);
+  }
+  function toggleDone(id){ onUpdate({...state,assignments:assignments.map(a=>a.id===id?{...a,done:!a.done}:a)}); }
+  function deleteA(id){ onUpdate({...state,assignments:assignments.filter(a=>a.id!==id)}); }
+  function startTimer(a){ setTarget(a); setElapsed(0); setStartTs(Date.now()); setRunning(true); }
+  function stopSave(){
+    setRunning(false); clearInterval(timerRef.current);
+    const min=Math.max(1,Math.ceil(elapsed/60000));
+    const entry={date:toYMD(new Date()),type:"homework",label:target.title,min,sub:target.sub,assignmentId:target.id};
+    const newLog=[...(state.studyLog||[]),entry].slice(-500);
+    onUpdate({...state,totalMin:(state.totalMin||0)+min,studyLog:newLog});
+    setTarget(null); setElapsed(0);
+  }
+  function fmtTimer(ms){ return String(Math.floor(ms/60000)).padStart(2,"0")+":"+String(Math.floor(ms/1000)%60).padStart(2,"0"); }
+
+  const pending = assignments.filter(a=>!a.done).sort((a,b)=>new Date(a.dueDate)-new Date(b.dueDate));
+  const done = assignments.filter(a=>a.done).slice(-5);
+
+  return (
+    <div style={S.page}>
+      <button style={S.back} onClick={onBack}>← 戻る</button>
+      <h2 style={S.ptitle}>📋 課題・提出物管理</h2>
+
+      {target && (
+        <div style={{ background:"#7b2d8b", borderRadius:20, padding:20, marginBottom:16, color:"#fff", textAlign:"center" }}>
+          <div style={{fontSize:12,opacity:.8,marginBottom:4}}>⏱ 記録中：{target.title}</div>
+          <div style={{fontSize:52,fontWeight:900}}>{fmtTimer(elapsed)}</div>
+          <div style={{display:"flex",gap:10,marginTop:12}}>
+            {running
+              ? <button style={{flex:1,padding:12,background:"rgba(255,255,255,.2)",border:"none",borderRadius:12,color:"#fff",fontWeight:800,cursor:"pointer"}} onClick={()=>setRunning(false)}>⏸ 一時停止</button>
+              : <button style={{flex:1,padding:12,background:"rgba(255,255,255,.2)",border:"none",borderRadius:12,color:"#fff",fontWeight:800,cursor:"pointer"}} onClick={()=>{setStartTs(Date.now()-elapsed);setRunning(true);}}>▶ 再開</button>
+            }
+            <button style={{flex:1,padding:12,background:"#2d6a4f",border:"none",borderRadius:12,color:"#fff",fontWeight:800,cursor:"pointer"}} onClick={stopSave}>✅ 保存して終了</button>
+          </div>
+        </div>
+      )}
+
+      <button style={{...S.bigbtn,background:"#7b2d8b"}} onClick={()=>setShowAdd(!showAdd)}>{showAdd?"✕ 閉じる":"＋ 課題・提出物を追加"}</button>
+
+      {showAdd && (
+        <div style={{...S.card,marginTop:8}}>
+          <div style={S.ctitle}>新しい課題</div>
+          <div style={{display:"flex",gap:8,marginBottom:10}}>
+            {[{k:"homework",l:"📚 宿題・課題"},{k:"review",l:"🔄 復習"},{k:"preview",l:"👀 予習"}].map(x=>(
+              <button key={x.k} style={{flex:1,padding:"9px 4px",borderRadius:12,border:"none",fontWeight:700,fontSize:11,cursor:"pointer",background:fType===x.k?"#7b2d8b":"#f5f5f5",color:fType===x.k?"#fff":"#333"}} onClick={()=>setFType(x.k)}>{x.l}</button>
+            ))}
+          </div>
+          <div style={S.tabrow}>
+            {SUBS.map(s=>(
+              <button key={s} style={{...S.tab,background:fSub===s?SM[s].c:"#f0f0f0",color:fSub===s?"#fff":"#333"}} onClick={()=>setFSub(s)}>{SM[s].e}</button>
+            ))}
+          </div>
+          <input style={{...S.sinput,marginTop:8}} placeholder="課題名（例：数学ワーク p.34〜40）" value={fTitle} onChange={e=>setFTitle(e.target.value)} />
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+            <div>
+              <div style={{fontSize:12,color:"#888",marginBottom:4}}>提出期限</div>
+              <input type="date" style={{...S.sinput,marginBottom:0}} value={fDue} onChange={e=>setFDue(e.target.value)} />
+            </div>
+            <div>
+              <div style={{fontSize:12,color:"#888",marginBottom:4}}>目安時間（分）</div>
+              <input type="number" style={{...S.sinput,marginBottom:0,textAlign:"center"}} value={fMin} onChange={e=>setFMin(e.target.value)} />
+            </div>
+          </div>
+          <button style={{...S.bigbtn,background:"#7b2d8b",opacity:fTitle.trim()?1:0.4}} disabled={!fTitle.trim()} onClick={addA}>追加する</button>
+        </div>
+      )}
+
+      <div style={{...S.card,marginTop:12}}>
+        <div style={S.ctitle}>{"📌 未完了の課題（"+pending.length+"件）"}</div>
+        {pending.length===0 && <div style={{color:"#bbb",fontSize:13,textAlign:"center",padding:12}}>課題はありません 🎉</div>}
+        {pending.map(a=>{
+          const m2 = SM[a.sub]||{e:"📋",c:"#888",l:"#f5f5f5"};
+          const days = Math.ceil((new Date(a.dueDate)-today)/86400000);
+          const uc = days<=0?"#e63946":days<=2?"#ff6b35":"#e76f51";
+          const loggedMin = sumLog(state.studyLog, e=>e.assignmentId===a.id);
+          const pct = Math.min(100,Math.round(loggedMin/a.estMin*100));
+          const typeLabel = a.type==="review"?"🔄":a.type==="preview"?"👀":"📚";
+          return (
+            <div key={a.id} style={{background:m2.l,borderRadius:16,padding:14,marginBottom:10}}>
+              <div style={{display:"flex",alignItems:"flex-start",gap:8}}>
+                <span style={{fontSize:18}}>{m2.e}</span>
+                <div style={{flex:1}}>
+                  <div style={{fontWeight:800,fontSize:14}}>{typeLabel} {a.title}</div>
+                  <div style={{fontSize:12,color:"#888"}}>{a.sub} · 目安{a.estMin}分</div>
+                  <div style={{display:"flex",alignItems:"center",gap:6,marginTop:4}}>
+                    <div style={{flex:1,height:6,background:"#ddd",borderRadius:99,overflow:"hidden"}}>
+                      <div style={{height:"100%",background:m2.c,width:pct+"%",borderRadius:99}} />
+                    </div>
+                    <span style={{fontSize:10,color:m2.c,fontWeight:700}}>{loggedMin}/{a.estMin}分</span>
+                  </div>
+                </div>
+                <span style={{background:uc,color:"#fff",fontSize:10,fontWeight:800,padding:"3px 10px",borderRadius:20}}>{days<=0?"今日!":days+"日後"}</span>
+              </div>
+              <div style={{display:"flex",gap:8,marginTop:10}}>
+                <button style={{flex:1,padding:"9px",background:m2.c,color:"#fff",border:"none",borderRadius:12,fontWeight:800,fontSize:12,cursor:"pointer"}} onClick={()=>startTimer(a)}>⏱ タイマー</button>
+                <button style={{flex:1,padding:"9px",background:"#2d6a4f",color:"#fff",border:"none",borderRadius:12,fontWeight:800,fontSize:12,cursor:"pointer"}} onClick={()=>toggleDone(a.id)}>✅ 完了</button>
+                <button style={{padding:"9px 12px",background:"#eee",border:"none",borderRadius:12,cursor:"pointer"}} onClick={()=>deleteA(a.id)}>🗑</button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {done.length>0 && (
+        <div style={S.card}>
+          <div style={S.ctitle}>✅ 完了した課題</div>
+          {done.map(a=>(
+            <div key={a.id} style={{display:"flex",alignItems:"center",gap:8,padding:"8px 0",borderBottom:"1px solid #f5f5f5",opacity:.6}}>
+              <span style={{textDecoration:"line-through",fontSize:13,flex:1}}>{a.title}</span>
+              <button style={{background:"none",border:"none",color:"#bbb",cursor:"pointer"}} onClick={()=>toggleDone(a.id)}>↩</button>
+              <button style={{background:"none",border:"none",color:"#e63946",cursor:"pointer"}} onClick={()=>deleteA(a.id)}>🗑</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── StudyLogScreen ───────────────────────────────────────────────────────
+function StudyLogScreen({ state, onBack, onUpdate }) {
+  const [manSub, setManSub] = useState("数学");
+  const [manLabel, setManLabel] = useState("");
+  const [manMin, setManMin] = useState("");
+  const [manType, setManType] = useState("study");
+  const [saved, setSaved] = useState(false);
+  const studyLog = state.studyLog||[];
+  const today = new Date();
+  const todayKey = toYMD(today);
+  const weekKey = getWeekKey(today);
+  const monthKey = getMonthKey(today);
+  const todayMin = sumLog(studyLog,e=>e.date===todayKey);
+  const weekMin = sumLog(studyLog,e=>getWeekKey(new Date(e.date))===weekKey);
+  const monthMin = sumLog(studyLog,e=>getMonthKey(new Date(e.date))===monthKey);
+
+  const last7 = [];
+  for(let i=6;i>=0;i--){
+    const d = new Date(today); d.setDate(today.getDate()-i);
+    const k = toYMD(d);
+    const isWknd = isWeekend(d);
+    last7.push({name:["日","月","火","水","木","金","土"][d.getDay()], min:sumLog(studyLog,e=>e.date===k), weekend:isWknd});
+  }
+
+  const subData = SUBS.map(s=>({name:s, min:sumLog(studyLog,e=>getWeekKey(new Date(e.date))===weekKey&&e.sub===s), color:SM[s].c}));
+
+  // 学習タイプ別集計（今週）
+  const typeData = [
+    {name:"予習",min:sumLog(studyLog,e=>getWeekKey(new Date(e.date))===weekKey&&e.type==="preview"),color:"#4361ee"},
+    {name:"復習",min:sumLog(studyLog,e=>getWeekKey(new Date(e.date))===weekKey&&e.type==="review"),color:"#2a9d8f"},
+    {name:"問題演習",min:sumLog(studyLog,e=>getWeekKey(new Date(e.date))===weekKey&&e.type==="app"),color:"#e63946"},
+    {name:"課題",min:sumLog(studyLog,e=>getWeekKey(new Date(e.date))===weekKey&&e.type==="homework"),color:"#e76f51"},
+    {name:"小テスト",min:sumLog(studyLog,e=>getWeekKey(new Date(e.date))===weekKey&&e.type==="quiz"),color:"#9c27b0"},
+    {name:"自習",min:sumLog(studyLog,e=>getWeekKey(new Date(e.date))===weekKey&&e.type==="manual"),color:"#5d4037"},
+  ].filter(x=>x.min>0);
+
+  function saveManual(){
+    const min=parseInt(manMin)||0;
+    if(min<1) return;
+    const entry={date:todayKey,type:manType,label:manLabel||(manSub+"自習"),min,sub:manSub};
+    const newLog=[...studyLog,entry].slice(-500);
+    onUpdate({...state,totalMin:(state.totalMin||0)+min,studyLog:newLog});
+    setManMin(""); setManLabel(""); setSaved(true); setTimeout(()=>setSaved(false),2000);
+  }
+
+  const recent = [...studyLog].reverse().slice(0,10);
+
+  return (
+    <div style={S.page}>
+      <button style={S.back} onClick={onBack}>← 戻る</button>
+      <h2 style={S.ptitle}>⏱ 学習時間記録</h2>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:4}}>
+        {[{l:"今日",n:todayMin,c:"#4361ee"},{l:"今週",n:weekMin,c:"#2a9d8f"},{l:"今月",n:monthMin,c:"#7b2d8b"},{l:"累計",n:state.totalMin||0,c:"#e64a19"}].map((x,i)=>(
+          <div key={i} style={{background:"#fff",borderRadius:18,padding:"16px 12px",textAlign:"center",boxShadow:"0 3px 12px rgba(0,0,0,.06)"}}>
+            <div style={{fontSize:26,fontWeight:900,color:x.c}}>{x.n}<span style={{fontSize:12}}>分</span></div>
+            <div style={{fontSize:11,color:"#bbb",marginTop:2}}>{x.l}の学習時間</div>
+          </div>
+        ))}
+      </div>
+
+      <div style={S.card}>
+        <div style={S.ctitle}>📊 直近7日間（分）</div>
+        <ResponsiveContainer width="100%" height={160}>
+          <BarChart data={last7} margin={{top:4,right:4,bottom:4,left:-20}}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+            <XAxis dataKey="name" tick={{fontSize:12}} />
+            <YAxis tick={{fontSize:10}} />
+            <Tooltip formatter={v=>[v+"分","学習"]} />
+            <Bar dataKey="min" radius={[6,6,0,0]}>
+              {last7.map((entry,i)=><Cell key={i} fill={entry.weekend?"#e0e0e0":"#4361ee"} />)}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+        <div style={{fontSize:11,color:"#bbb",textAlign:"right"}}>※灰色は土日（学習推奨外）</div>
+      </div>
+
+      {typeData.length>0 && (
+        <div style={S.card}>
+          <div style={S.ctitle}>📋 今週の学習タイプ別</div>
+          {typeData.map((t,i)=>(
+            <div key={i} style={{display:"flex",alignItems:"center",gap:10,marginBottom:8}}>
+              <div style={{width:60,fontSize:12,fontWeight:700,color:t.color}}>{t.name}</div>
+              <div style={{flex:1,height:10,background:"#eee",borderRadius:99,overflow:"hidden"}}>
+                <div style={{height:"100%",background:t.color,width:Math.min(100,t.min/120*100)+"%",borderRadius:99}} />
+              </div>
+              <span style={{fontSize:12,fontWeight:700,color:t.color,width:40,textAlign:"right"}}>{t.min}分</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div style={S.card}>
+        <div style={S.ctitle}>✏️ 学習時間を手動で記録</div>
+        <div style={{display:"flex",gap:6,marginBottom:10,flexWrap:"wrap"}}>
+          {[{k:"preview",l:"👀 予習"},{k:"review",l:"🔄 復習"},{k:"homework",l:"📚 課題"},{k:"manual",l:"📖 自習"}].map(x=>(
+            <button key={x.k} style={{padding:"7px 12px",borderRadius:12,border:"none",fontWeight:700,fontSize:12,cursor:"pointer",background:manType===x.k?"#4361ee":"#f5f5f5",color:manType===x.k?"#fff":"#333"}} onClick={()=>setManType(x.k)}>{x.l}</button>
+          ))}
+        </div>
+        <div style={S.tabrow}>
+          {SUBS.map(s=>(
+            <button key={s} style={{...S.tab,background:manSub===s?SM[s].c:"#f0f0f0",color:manSub===s?"#fff":"#333"}} onClick={()=>setManSub(s)}>{SM[s].e}</button>
+          ))}
+        </div>
+        <input style={{...S.sinput,marginTop:8}} placeholder="内容（例：教科書p.50〜60）" value={manLabel} onChange={e=>setManLabel(e.target.value)} />
+        <div style={{display:"flex",gap:10,alignItems:"center"}}>
+          <input type="number" style={{...S.sinput,flex:1,marginBottom:0,textAlign:"center"}} placeholder="分数" value={manMin} onChange={e=>setManMin(e.target.value)} />
+          <span style={{color:"#888",fontWeight:700}}>分</span>
+          <button style={{...S.bigbtn,background:SM[manSub].c,marginTop:0,width:80,flex:"none",opacity:manMin?1:0.4}} disabled={!manMin} onClick={saveManual}>{saved?"✅":"記録"}</button>
+        </div>
+      </div>
+
+      {recent.length>0 && (
+        <div style={S.card}>
+          <div style={S.ctitle}>📋 最近の学習記録</div>
+          {recent.map((e,i)=>{
+            const m2 = SM[e.sub]||{e:"📝",c:"#888"};
+            const typeIcons = {preview:"👀",review:"🔄",homework:"📚",quiz:"🧪",app:"✏️",manual:"📖"};
+            return (
+              <div key={i} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 0",borderBottom:"1px solid #f8f8f8"}}>
+                <span style={{fontSize:16}}>{typeIcons[e.type]||m2.e}</span>
+                <div style={{flex:1}}>
+                  <div style={{fontSize:13,fontWeight:600}}>{e.label}</div>
+                  <div style={{fontSize:11,color:"#bbb"}}>{e.date} · {e.sub||"—"}</div>
+                </div>
+                <span style={{fontWeight:900,color:m2.c,fontSize:14}}>{e.min}分</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── StudyScreen ──────────────────────────────────────────────────────────
+function StudyScreen({ state, onBack, onUpdate }) {
+  const [selGrade, setSelGrade] = useState(state.grade);
+  const [selTerm, setSelTerm] = useState(getTerm());
+  const [selUnit, setSelUnit] = useState("全単元");
+  const [sub, setSub] = useState((state.weak||[])[0]||"数学");
+  const [q, setQ] = useState(null);
+  const [ans, setAns] = useState("");
+  const [fb, setFb] = useState(null);
+  const [gL, setGL] = useState(false);
+  const [cL, setCL] = useState(false);
+  const [startTs, setStartTs] = useState(null);
+  const [elapsed, setElapsed] = useState(0);
+  const recentQ = useRef([]);
+  const timerRef = useRef(null);
+
+  useEffect(()=>{
+    if(startTs&&!fb){ timerRef.current=setInterval(()=>setElapsed(Date.now()-startTs),500); }
+    else clearInterval(timerRef.current);
+    return ()=>clearInterval(timerRef.current);
+  },[startTs,fb]);
+
+  const m = SM[sub];
+  const termUnits = getUnits(selGrade,sub).filter(u=>selTerm==="全学期"||selTerm==="全期間"||u.t===selTerm);
+  const unitOptions = ["全単元"].concat(termUnits.map(u=>u.u));
+  const validUnit = unitOptions.indexOf(selUnit)>=0 ? selUnit : "全単元";
+
+  function resetQ(){ setQ(null); setFb(null); setAns(""); recentQ.current=[]; }
+  function changeSub(s){ setSub(s); setSelUnit("全単元"); resetQ(); }
+  function changeTerm(t){ setSelTerm(t); setSelUnit("全単元"); resetQ(); }
+  function changeGrade(g){ setSelGrade(g); setSelTerm(g==="小6復習"?"全期間":"全学期"); setSelUnit("全単元"); resetQ(); }
+
+  async function genQ(){
+    setGL(true); setFb(null); setAns(""); setQ(null);
+    const scope = validUnit!=="全単元"?"単元「"+validUnit+"」":selTerm!=="全学期"&&selTerm!=="全期間"?selTerm:"全範囲";
+    const prompt = selGrade+"の"+sub+"（"+scope+"）の問題を1問だけ出してください。問題文のみ。答えは書かないこと。";
+    let text = "";
+    try {
+      text = await callAI(
+        [{role:"user",content:prompt}],
+        "中学生向け家庭教師。問題文だけ出力。答えや解説は書かない。"
+      ) || "";
+    } catch(err) {
+      setQ("エラー: " + err.message);
+      setGL(false);
+      return;
+    }
+    if(text && !text.startsWith("APIエラー") && !text.startsWith("fetchエラー") && !text.startsWith("パースエラー") && !text.startsWith("不正応答")){
+      recentQ.current=[...recentQ.current.slice(-29),text]; setQ(text);
+    } else {
+      setQ(text || "生成失敗（空レスポンス）");
+    }
+    setStartTs(Date.now()); setElapsed(0); setGL(false);
+  }
+
+  async function check(){
+    if(!ans.trim()) return;
+    setCL(true); clearInterval(timerRef.current);
+    const sec = Math.floor((Date.now()-startTs)/1000);
+    const sysPrompt = '採点してJSON形式のみ返してください: {"ok":true or false,"point":0から100の整数,"msg":"解説60字","tip":"コツ60字","next":"一言30字","weakUnit":"単元名またはnull"}';
+    const userMsg = "問題:"+q+"\n生徒の答え:"+ans;
+    const raw = await callAI([{role:"user",content:userMsg}], sysPrompt, true);
+    if(raw){
+      setFb({...raw, sec});
+      const newWeak = {...(state.weakMap||{})};
+      if(!raw.ok && raw.weakUnit){ const k=selGrade+"_"+sub+"_"+raw.weakUnit; newWeak[k]=(newWeak[k]||0)+10; }
+      const addMin = Math.max(1,Math.ceil(sec/60));
+      const entry = {date:toYMD(new Date()),type:"app",label:sub+"問題演習（"+selGrade+"・"+(validUnit!=="全単元"?validUnit:selTerm)+"）",min:addMin,sub};
+      const newLog = [...(state.studyLog||[]),entry].slice(-500);
+      const today2 = new Date().toDateString();
+      const isNew = state.lastDate!==today2;
+      onUpdate({...state,totalMin:(state.totalMin||0)+addMin,correct:(state.correct||0)+(raw.ok?1:0),total:(state.total||0)+1,streak:isNew?(state.streak||0)+1:state.streak||0,lastDate:today2,weakMap:newWeak,studyLog:newLog});
+    } else {
+      setFb({ok:false,point:0,msg:"採点できませんでした。もう一度試してください。",tip:"",next:"もう一度試してください",sec});
+    }
+    setCL(false);
+  }
+
+  const sec = Math.floor(elapsed/1000);
+  const fmtSec = s => Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
+  const gc = GC[selGrade]||"#4361ee";
+
+  return (
+    <div style={S.page}>
+      <button style={S.back} onClick={onBack}>← 戻る</button>
+      <h2 style={S.ptitle}>✏️ 問題演習</h2>
+
+      <div style={{background:"#fff",borderRadius:18,padding:"14px 16px",marginBottom:10,boxShadow:"0 3px 12px rgba(0,0,0,.05)"}}>
+        <div style={{fontSize:12,fontWeight:800,color:"#888",marginBottom:8}}>📚 学年</div>
+        <div style={{display:"flex",gap:8}}>
+          {GRADES.map(g=>(
+            <button key={g} style={{flex:1,padding:"10px 0",borderRadius:12,border:"none",fontWeight:800,fontSize:13,cursor:"pointer",background:selGrade===g?GC[g]:"#f0f0f0",color:selGrade===g?"#fff":"#555"}} onClick={()=>changeGrade(g)}>{g}</button>
+          ))}
+        </div>
+      </div>
+
+      <div style={{background:"#fff",borderRadius:18,padding:"14px 16px",marginBottom:10,boxShadow:"0 3px 12px rgba(0,0,0,.05)"}}>
+        <div style={{fontSize:12,fontWeight:800,color:"#888",marginBottom:8}}>📖 科目</div>
+        <div style={S.tabrow}>
+          {SUBS.map(s=>(
+            <button key={s} style={{...S.tab,background:sub===s?SM[s].c:"#f0f0f0",color:sub===s?"#fff":"#333"}} onClick={()=>changeSub(s)}>{SM[s].e}</button>
+          ))}
+        </div>
+      </div>
+
+      <div style={{background:"#fff",borderRadius:18,padding:"14px 16px",marginBottom:10,boxShadow:"0 3px 12px rgba(0,0,0,.05)"}}>
+        <div style={{fontSize:12,fontWeight:800,color:"#888",marginBottom:8}}>📅 学期</div>
+        <div style={{display:"flex",gap:8}}>
+          {(selGrade==="小6復習"?["全期間","1〜2月","3〜4月","5〜6月"]:["全学期","1学期","2学期","3学期"]).map(t=>(
+            <button key={t} style={{flex:1,padding:"9px 0",borderRadius:12,border:"none",fontWeight:800,fontSize:12,cursor:"pointer",background:selTerm===t?m.c:"#f0f0f0",color:selTerm===t?"#fff":"#555"}} onClick={()=>changeTerm(t)}>{t}</button>
+          ))}
+        </div>
+      </div>
+
+      <div style={{background:"#fff",borderRadius:18,padding:"14px 16px",marginBottom:12,boxShadow:"0 3px 12px rgba(0,0,0,.05)"}}>
+        <div style={{fontSize:12,fontWeight:800,color:"#888",marginBottom:8}}>🎯 単元</div>
+        <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
+          {unitOptions.map(u=>{
+            const isWeak = u!=="全単元"&&(state.weakMap||{})[selGrade+"_"+sub+"_"+u]>0;
+            return (
+              <button key={u} style={{padding:"7px 12px",borderRadius:20,border:validUnit===u?"none":"1.5px solid #e8e8e8",fontWeight:700,fontSize:12,cursor:"pointer",background:validUnit===u?m.c:isWeak?"#fff8e1":"#f8f8f8",color:validUnit===u?"#fff":isWeak?"#e65100":"#444"}} onClick={()=>{setSelUnit(u);resetQ();}}>
+                {isWeak?"⚡ ":""}{u==="全単元"?"🔀 全単元":u}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <button style={{...S.bigbtn,background:m.c}} onClick={genQ} disabled={gL}>{gL?"生成中…🤔":"問題を出して！"}</button>
+
+      {q!==null && (
+        <div style={{background:"#fff",borderRadius:20,padding:22,marginTop:12,boxShadow:"0 6px 24px rgba(0,0,0,.08)",border:`2px solid ${m.c}`}}>
+          <div style={{fontSize:11,fontWeight:800,color:m.d,marginBottom:8}}>問題</div>
+          <div style={{fontSize:15,lineHeight:1.85,color:"#333"}}>{q}</div>
+          {!fb && startTs && <div style={{fontSize:28,fontWeight:900,textAlign:"right",marginTop:8,color:m.c}}>{"⏱ "+fmtSec(sec)}</div>}
+          {!fb && (
+            <div>
+              <textarea style={S.ansarea} rows={4} placeholder="ここに答えを書こう…" value={ans} onChange={e=>setAns(e.target.value)} />
+              <button style={{...S.bigbtn,background:m.c}} onClick={check} disabled={cL||!ans.trim()}>{cL?"採点中…📝":"答え合わせ！"}</button>
+            </div>
+          )}
+          {fb && (
+            <div style={{marginTop:16,padding:18,borderRadius:16,border:`2px solid ${fb.ok?"#2d6a4f":"#e63946"}`,background:"#fafafa"}}>
+              <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:10}}>
+                <span style={{fontSize:16,fontWeight:900}}>{fb.ok?"✅ 正解！":"❌ 不正解"}</span>
+                <span style={{background:m.c,color:"#fff",fontSize:12,fontWeight:800,padding:"3px 12px",borderRadius:20}}>{fb.point}点</span>
+                <span style={{background:"#f0f0f0",color:"#666",fontSize:12,padding:"3px 12px",borderRadius:20}}>{fb.sec}秒</span>
+              </div>
+              <p style={{fontSize:14,lineHeight:1.75,color:"#333",margin:"0 0 10px"}}>{fb.msg}</p>
+              {fb.tip && <div style={{display:"flex",gap:10,background:"#f3e5f5",borderRadius:14,padding:"12px 14px",margin:"10px 0 6px"}}><span>📌</span><p style={{margin:0,fontSize:13,lineHeight:1.75}}>{fb.tip}</p></div>}
+              <p style={{fontSize:13,color:"#888",background:"#f5f5f5",padding:"10px 14px",borderRadius:10,margin:0}}>{"💡 "+fb.next}</p>
+              <button style={{...S.bigbtn,background:m.c,marginTop:10}} onClick={genQ}>次の問題へ →</button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── UnitsScreen ──────────────────────────────────────────────────────────
+function UnitsScreen({ state, onBack, onUpdate }) {
+  const [sub, setSub] = useState((state.weak||[])[0]||"数学");
+  const [exp, setExp] = useState(null);
+  const [sel, setSel] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const is6 = state.grade==="小6復習";
+  const [filterTerm, setFilterTerm] = useState(is6?"全期間":getTerm());
+  const m = SM[sub];
+  const allUnits = getUnits(state.grade,sub);
+  const filtered = (filterTerm==="全て"||filterTerm==="全期間") ? allUnits : allUnits.filter(u=>u.t===filterTerm);
+
+  async function load(u){
+    setSel(u.u); setLoading(true); setExp(null);
+    const autoSpeed = calcSpeedScore(state);
+    const depthNote = autoSpeed==="fast"?"応用問題や発展的な内容も含めて":autoSpeed==="slow"?"特に基礎から丁寧に":"わかりやすく";
+    const text = await callAI(
+      [{role:"user",content:`${state.grade}の${sub}「${u.u}」を${depthNote}説明して。要点・例題・間違えやすいポイントを含めて。`}],
+      "優しい中学生向け家庭教師。500字以内。"
+    );
+    setExp(text.trim()); setLoading(false);
+    const key = state.grade+"_"+u.u;
+    if(!(state.unitProgress||{})[key]){
+      const newUp = {...(state.unitProgress||{})};
+      newUp[key] = true;
+      onUpdate({...state,unitProgress:newUp});
+    }
+  }
+
+  return (
+    <div style={S.page}>
+      <button style={S.back} onClick={onBack}>← 戻る</button>
+      <h2 style={S.ptitle}>{`📘 単元を学ぶ（${state.grade}）`}</h2>
+      <div style={S.tabrow}>
+        {SUBS.map(s=>(
+          <button key={s} style={{...S.tab,background:sub===s?SM[s].c:"#f0f0f0",color:sub===s?"#fff":"#333"}} onClick={()=>{setSub(s);setExp(null);setSel(null);}}>{SM[s].e}</button>
+        ))}
+      </div>
+      <div style={{display:"flex",gap:8,marginBottom:12,flexWrap:"wrap"}}>
+        {(is6?["全期間","1〜2月","3〜4月","5〜6月"]:["1学期","2学期","3学期","全て"]).map(t=>(
+          <button key={t} style={{...S.termBtn,background:filterTerm===t?m.c:"#f5f5f5",color:filterTerm===t?"#fff":"#333"}} onClick={()=>{setFilterTerm(t);setExp(null);setSel(null);}}>{t}</button>
+        ))}
+      </div>
+      {filtered.map((u,i)=>{
+        const done = (state.unitProgress||{})[state.grade+"_"+u.u];
+        return (
+          <button key={i} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"14px 16px",borderRadius:14,border:`2px solid ${sel===u.u?m.c:done?"#81c784":m.c+"44"}`,fontSize:13,fontWeight:700,cursor:"pointer",textAlign:"left",width:"100%",boxSizing:"border-box",marginBottom:8,background:sel===u.u?m.c:done?"#f0f9f0":"#fff",color:sel===u.u?"#fff":done?"#2d6a4f":"#333"}} onClick={()=>load(u)}>
+            <span>{done?"✅ ":""}{u.u}<span style={{fontSize:11,marginLeft:6,opacity:.6}}>{u.t} 第{u.w[0]}〜{u.w[1]}週</span></span>
+          </button>
+        );
+      })}
+      {loading && <div style={{textAlign:"center",padding:24,color:"#888"}}>解説を準備中…📚</div>}
+      {exp && (
+        <div style={{background:"#fff",borderRadius:18,padding:22,marginTop:12,border:`2px solid ${m.c}`,boxShadow:"0 6px 24px rgba(0,0,0,.08)"}}>
+          <div style={{fontWeight:900,fontSize:17,color:m.d,marginBottom:12}}>{"📘 "+sel}</div>
+          <p style={{fontSize:14,lineHeight:1.9,color:"#333"}}>{exp}</p>
+          <button style={{...S.bigbtn,background:m.c,marginTop:10}} onClick={()=>{setExp(null);setSel(null);}}>別の単元へ</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── ChatScreen ───────────────────────────────────────────────────────────
+function ChatScreen({ state, onBack }) {
+  const [msgs, setMsgs] = useState([{role:"assistant",text:`${state.name}さん、こんにちは！😊 ${state.grade==="小6復習"?"中学入学前の総復習":state.grade+"の勉強"}、何でも聞いてね！`}]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const endRef = useRef(null);
+
+  useEffect(()=>{ if(endRef.current) endRef.current.scrollIntoView({behavior:"smooth"}); },[msgs]);
+
+  async function send(){
+    if(!input.trim()||loading) return;
+    const um = {role:"user",text:input};
+    setMsgs(m=>[...m,um]); setInput(""); setLoading(true);
+    const history = [...msgs,um].map(m=>({role:m.role==="assistant"?"assistant":"user",content:m.text}));
+    const text = await callAI(history, `あなたは${state.name}さん（${state.grade}）のAI家庭教師。わかりやすく250字以内で。学校の授業に沿った説明を心がける。`);
+    setMsgs(m=>[...m,{role:"assistant",text}]); setLoading(false);
+  }
+
+  return (
+    <div style={{display:"flex",flexDirection:"column",height:"100vh"}}>
+      <div style={{background:"#1a1a2e",padding:"16px 20px",display:"flex",alignItems:"center",gap:12}}>
+        <button style={{background:"none",border:"none",color:"#fff",fontSize:18,cursor:"pointer"}} onClick={onBack}>←</button>
+        <span style={{color:"#fff",fontWeight:900,fontSize:16}}>💬 先生に質問</span>
+      </div>
+      <div style={{flex:1,overflowY:"auto",padding:16,display:"flex",flexDirection:"column",gap:12,background:"#f5f6fa"}}>
+        {msgs.map((m,i)=>(
+          <div key={i} style={m.role==="user"
+            ?{alignSelf:"flex-end",background:"#4361ee",color:"#fff",padding:"12px 16px",borderRadius:"18px 4px 18px 18px",fontSize:14,lineHeight:1.75,maxWidth:"82%"}
+            :{alignSelf:"flex-start",background:"#fff",padding:"12px 16px",borderRadius:"4px 18px 18px 18px",fontSize:14,lineHeight:1.75,maxWidth:"82%",boxShadow:"0 3px 10px rgba(0,0,0,.08)"}
+          }>{m.text}</div>
+        ))}
+        {loading && <div style={{alignSelf:"flex-start",background:"#fff",padding:"12px 16px",borderRadius:"4px 18px 18px 18px",fontSize:14}}>考え中…🤔</div>}
+        <div ref={endRef} />
+      </div>
+      <div style={{display:"flex",gap:8,padding:"12px 16px",background:"#fff",borderTop:"1px solid #f0f0f0"}}>
+        <input style={{flex:1,padding:"12px 16px",borderRadius:24,border:"2px solid #e8e8e8",fontSize:14,outline:"none",fontFamily:"inherit",background:"#fafafa"}} placeholder="質問を入力…" value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}}} />
+        <button style={{padding:"12px 20px",background:"#4361ee",color:"#fff",border:"none",borderRadius:24,fontWeight:800,cursor:"pointer"}} onClick={send} disabled={loading||!input.trim()}>送る</button>
+      </div>
+    </div>
+  );
+}
+
+// ─── PhotoScreen ──────────────────────────────────────────────────────────
+function PhotoScreen({ state, onBack, onUpdate }) {
+  const [img, setImg] = useState(null);
+  const [imgB64, setImgB64] = useState(null);
+  const [mediaType, setMediaType] = useState("image/jpeg");
+  const [sub, setSub] = useState((state.weak||[])[0]||"数学");
+  const [mode, setMode] = useState("grade");
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const fileRef = useRef(null);
+
+  async function handleFile(e){
+    const f=e.target.files[0]; if(!f) return;
+    setImg(URL.createObjectURL(f)); setResult(null);
+    setMediaType(f.type||"image/jpeg");
+    setImgB64(await fileToB64(f));
+  }
+
+  async function analyze(){
+    if(!imgB64) return; setLoading(true); setResult(null);
+    const prompt = mode==="grade"
+      ? `これは${state.grade}・${sub}のテスト用紙です。採点してください。JSON形式のみ:{"totalScore":合計点,"maxScore":満点,"questions":[{"no":"問番号","content":"問題要約","correct":true/false,"point":配点,"comment":"採点コメント30字"}],"weakUnits":["苦手単元名"],"overallAdvice":"全体アドバイス80字"}`
+      : `これは${state.grade}・${sub}の問題集です。丸つけしてください。JSON形式のみ:{"results":[{"no":"問番号","content":"問題要約","correct":true/false,"comment":"解説30字"}],"weakUnits":["苦手単元名"],"advice":"アドバイス80字"}`;
+    const raw = await callAI(
+      [{role:"user",content:[{type:"image",source:{type:"base64",media_type:mediaType,data:imgB64}},{type:"text",text:prompt}]}],
+      `${state.grade}の${sub}専門家庭教師。JSON形式のみ。`, true
+    );
+    if(raw){
+      setResult(raw);
+      const newWeak = {...(state.weakMap||{})};
+      (raw.weakUnits||[]).forEach(u=>{const k=state.grade+"_"+sub+"_"+u; newWeak[k]=(newWeak[k]||0)+20;});
+      onUpdate({...state,weakMap:newWeak});
+    }
+    setLoading(false);
+  }
+
+  const m = SM[sub];
+  const questions = result?(result.questions||result.results||[]):[];
+
+  return (
+    <div style={S.page}>
+      <button style={S.back} onClick={onBack}>← 戻る</button>
+      <h2 style={S.ptitle}>📷 写真で採点・丸つけ</h2>
+      <div style={{display:"flex",gap:10,marginBottom:12}}>
+        {[{k:"grade",l:"📋 テスト採点"},{k:"circle",l:"⭕ 問題集丸つけ"}].map(x=>(
+          <button key={x.k} style={{flex:1,padding:"12px",borderRadius:14,border:"1.5px solid #e0e0e0",background:mode===x.k?"#4361ee":"#f5f5f5",color:mode===x.k?"#fff":"#333",cursor:"pointer",fontSize:13,fontWeight:700}} onClick={()=>{setMode(x.k);setResult(null);}}>{x.l}</button>
+        ))}
+      </div>
+      <div style={S.tabrow}>
+        {SUBS.map(s=>(
+          <button key={s} style={{...S.tab,background:sub===s?SM[s].c:"#f0f0f0",color:sub===s?"#fff":"#333"}} onClick={()=>{setSub(s);setResult(null);}}>{SM[s].e}</button>
+        ))}
+      </div>
+      <input ref={fileRef} type="file" accept="image/*" style={{display:"none"}} onChange={handleFile} />
+      <button style={{display:"block",width:"100%",padding:"16px",background:"#fff",border:`2px dashed ${m.c}`,borderRadius:16,fontSize:14,fontWeight:700,cursor:"pointer",textAlign:"center",marginTop:8,color:m.c,boxSizing:"border-box"}} onClick={()=>fileRef.current.click()}>{img?"📷 写真を変更する":"📷 写真を選ぶ（カメラ可）"}</button>
+      {img && <div style={{marginTop:12,borderRadius:16,overflow:"hidden",border:"2px solid #f0f0f0"}}><img src={img} alt="uploaded" style={{width:"100%",display:"block",maxHeight:300,objectFit:"contain",background:"#f9f9f9"}} /></div>}
+      {img&&!result && <button style={{...S.bigbtn,background:m.c}} onClick={analyze} disabled={loading}>{loading?"AIが読み取り中…🤖":mode==="grade"?"採点する！":"丸つけする！"}</button>}
+      {result && (
+        <div style={{marginTop:12}}>
+          <div style={{background:m.c,borderRadius:18,padding:22,textAlign:"center",color:"#fff",marginBottom:10}}>
+            <div style={{fontSize:40,fontWeight:900}}>{mode==="grade"?result.totalScore:questions.filter(q=>q.correct).length}<span style={{fontSize:18}}>{mode==="grade"?"/"+(result.maxScore||"?")+"点":"/"+questions.length+"問正解"}</span></div>
+          </div>
+          {questions.map((q,i)=>(
+            <div key={i} style={{background:"#fff",borderRadius:14,padding:14,marginBottom:10,borderLeft:`4px solid ${q.correct?"#2d6a4f":"#e63946"}`,boxShadow:"0 3px 10px rgba(0,0,0,.05)"}}>
+              <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}>
+                <span style={{fontWeight:800,fontSize:13,color:"#666"}}>{"問"+q.no}</span>
+                <span style={{fontSize:20,color:q.correct?"#2d6a4f":"#e63946"}}>{q.correct?"⭕":"❌"}</span>
+                {q.point&&<span style={{background:"#f0f0f0",fontSize:12,padding:"2px 10px",borderRadius:20,fontWeight:700}}>{q.point}点</span>}
+              </div>
+              {q.content&&<div style={{fontSize:13,color:"#444",marginBottom:4}}>{q.content}</div>}
+              <div style={{fontSize:13,fontWeight:700,color:q.correct?"#2d6a4f":"#c62828"}}>{q.comment}</div>
+            </div>
+          ))}
+          {result.weakUnits&&result.weakUnits.length>0 && (
+            <div style={{background:"#fff8e1",border:"2px solid #ffb300",borderRadius:16,padding:16,marginTop:12}}>
+              <div style={{fontSize:13,fontWeight:800,color:"#e65100",marginBottom:8}}>⚠️ 苦手と思われる単元</div>
+              {result.weakUnits.map((u,i)=><div key={i} style={{fontSize:13,color:"#555",marginBottom:4}}>{"• "+u}</div>)}
+            </div>
+          )}
+          <div style={{background:"#fff",borderRadius:16,padding:16,marginTop:12,border:`2px solid ${m.c}`}}>
+            <div style={{fontWeight:800,color:m.d,marginBottom:6}}>💬 先生からのコメント</div>
+            <p style={{fontSize:14,lineHeight:1.8,margin:0}}>{result.overallAdvice||result.advice}</p>
+          </div>
+          <button style={{...S.bigbtn,background:m.c}} onClick={()=>{setResult(null);setImg(null);setImgB64(null);}}>別の写真を採点する</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── ScoreGraphScreen ─────────────────────────────────────────────────────
+function ScoreGraphScreen({ state, onBack, onUpdate }) {
+  const [showAdd, setShowAdd] = useState(false);
+  const [fSub, setFSub] = useState("数学");
+  const [fName, setFName] = useState("");
+  const [fScore, setFScore] = useState("");
+  const [fMax, setFMax] = useState("100");
+  const [fDate, setFDate] = useState(toYMD(new Date()));
+  const [filterSub, setFilterSub] = useState("all");
+  const [saved, setSaved] = useState(false);
+  const testScores = state.testScores||[];
+
+  function addScore(){
+    const s=parseInt(fScore); const mx=parseInt(fMax)||100;
+    if(isNaN(s)||!fName.trim()) return;
+    const entry={id:uid(),date:fDate,sub:fSub,testName:fName,score:s,maxScore:mx,pct:Math.round(s/mx*100)};
+    onUpdate({...state,testScores:[...testScores,entry].sort((a,b)=>a.date.localeCompare(b.date))});
+    setFName(""); setFScore(""); setSaved(true); setTimeout(()=>setSaved(false),1500); setShowAdd(false);
+  }
+  function deleteScore(id){ onUpdate({...state,testScores:testScores.filter(s=>s.id!==id)}); }
+
+  const dates = [...new Set(testScores.map(s=>s.date))].sort();
+  const chartData = dates.map(d=>{
+    const point = {date:d.slice(5)};
+    SUBS.forEach(sub=>{ const e=testScores.filter(s=>s.sub===sub&&s.date===d).slice(-1)[0]; if(e) point[sub]=e.pct; });
+    return point;
+  });
+  const latestBySub = SUBS.map(sub=>({sub,latest:testScores.filter(s=>s.sub===sub).slice(-1)[0]||null})).filter(x=>x.latest);
+  const filtered = filterSub==="all"?[...testScores].reverse():[...testScores].filter(s=>s.sub===filterSub).reverse();
+
+  return (
+    <div style={S.page}>
+      <button style={S.back} onClick={onBack}>← 戻る</button>
+      <h2 style={S.ptitle}>📈 テスト成績グラフ</h2>
+      {latestBySub.length>0 && (
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:4}}>
+          {latestBySub.map(x=>{
+            const m2=SM[x.sub]; const pct=x.latest.pct;
+            const col=pct>=80?"#2d6a4f":pct>=60?"#e76f51":"#e63946";
+            return (
+              <div key={x.sub} style={{background:m2.l,borderRadius:16,padding:12}}>
+                <div style={{fontSize:12,fontWeight:700,color:m2.d}}>{m2.e} {x.sub}</div>
+                <div style={{fontSize:26,fontWeight:900,color:col}}>{pct}<span style={{fontSize:12}}>%</span></div>
+                <div style={{fontSize:11,color:"#888"}}>{x.latest.score}/{x.latest.maxScore}点</div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <button style={{...S.bigbtn,background:"#5d4037"}} onClick={()=>setShowAdd(!showAdd)}>{showAdd?"✕ 閉じる":"＋ テスト結果を記録"}</button>
+      {showAdd && (
+        <div style={{...S.card,marginTop:8}}>
+          <div style={S.ctitle}>テスト結果を追加</div>
+          <div style={S.tabrow}>
+            {SUBS.map(s=>(
+              <button key={s} style={{...S.tab,background:fSub===s?SM[s].c:"#f0f0f0",color:fSub===s?"#fff":"#333"}} onClick={()=>setFSub(s)}>{SM[s].e}</button>
+            ))}
+          </div>
+          <input style={{...S.sinput,marginTop:8}} placeholder="テスト名（例：1学期中間テスト）" value={fName} onChange={e=>setFName(e.target.value)} />
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10}}>
+            <div><div style={{fontSize:11,color:"#888",marginBottom:4}}>得点</div><input type="number" style={{...S.sinput,marginBottom:0,textAlign:"center"}} placeholder="85" value={fScore} onChange={e=>setFScore(e.target.value)} /></div>
+            <div><div style={{fontSize:11,color:"#888",marginBottom:4}}>満点</div><input type="number" style={{...S.sinput,marginBottom:0,textAlign:"center"}} value={fMax} onChange={e=>setFMax(e.target.value)} /></div>
+            <div><div style={{fontSize:11,color:"#888",marginBottom:4}}>受験日</div><input type="date" style={{...S.sinput,marginBottom:0,fontSize:11}} value={fDate} onChange={e=>setFDate(e.target.value)} /></div>
+          </div>
+          <button style={{...S.bigbtn,background:"#5d4037",opacity:(fScore&&fName)?1:0.4}} disabled={!fScore||!fName} onClick={addScore}>{saved?"✅ 保存しました！":"記録する"}</button>
+        </div>
+      )}
+      {chartData.length>=2 && (
+        <div style={S.card}>
+          <div style={S.ctitle}>📉 得点率の推移（%）</div>
+          <ResponsiveContainer width="100%" height={200}>
+            <LineChart data={chartData} margin={{top:4,right:8,bottom:4,left:-20}}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+              <XAxis dataKey="date" tick={{fontSize:10}} />
+              <YAxis domain={[0,100]} tick={{fontSize:10}} />
+              <Tooltip formatter={(v,name)=>[v+"%",name]} />
+              {SUBS.map(s=><Line key={s} type="monotone" dataKey={s} stroke={SM[s].c} strokeWidth={2} dot={{r:4}} connectNulls />)}
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+      {testScores.length>0 && (
+        <div style={S.card}>
+          <div style={S.ctitle}>📋 テスト記録一覧</div>
+          <div style={{display:"flex",gap:6,marginBottom:10,flexWrap:"wrap"}}>
+            <button style={{...S.termBtn,background:filterSub==="all"?"#555":"#f5f5f5",color:filterSub==="all"?"#fff":"#333"}} onClick={()=>setFilterSub("all")}>全科目</button>
+            {SUBS.map(s=>(
+              <button key={s} style={{...S.termBtn,background:filterSub===s?SM[s].c:"#f5f5f5",color:filterSub===s?"#fff":"#333"}} onClick={()=>setFilterSub(s)}>{SM[s].e}</button>
+            ))}
+          </div>
+          {filtered.slice(0,15).map((t,i)=>{
+            const m2=SM[t.sub]||{e:"📝",c:"#888",d:"#333"};
+            const col=t.pct>=80?"#2d6a4f":t.pct>=60?"#e76f51":"#e63946";
+            return (
+              <div key={i} style={{display:"flex",alignItems:"center",gap:8,padding:"10px 0",borderBottom:"1px solid #f8f8f8"}}>
+                <span style={{fontSize:15}}>{m2.e}</span>
+                <div style={{flex:1}}>
+                  <div style={{fontSize:13,fontWeight:700}}>{t.testName}</div>
+                  <div style={{fontSize:11,color:"#bbb"}}>{t.sub} · {t.date}</div>
+                </div>
+                <div style={{textAlign:"right"}}>
+                  <div style={{fontWeight:900,color:col,fontSize:15}}>{t.score}<span style={{fontSize:10,color:"#bbb"}}>/{t.maxScore}</span></div>
+                  <div style={{fontSize:10,color:col}}>{t.pct}%</div>
+                </div>
+                <button style={{background:"none",border:"none",color:"#ddd",cursor:"pointer"}} onClick={()=>deleteScore(t.id)}>🗑</button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── MaterialsScreen（簡易版）────────────────────────────────────────────
+const MEMO_COLORS = ["#FFF9C4","#F8BBD0","#C8E6C9","#BBDEFB","#FFE0B2","#E1BEE7"];
+
+function MaterialCard({ mat, state, onUpdate, onDelete }) {
+  const sm = SM[mat.sub]||{e:"📚",c:"#0077b6",l:"#e0f4ff",d:"#003566"};
+  const pct = mat.totalPages>0 ? Math.round(mat.currentPage/mat.totalPages*100) : 0;
+  const [open, setOpen] = useState(false);
+  const [memoText, setMemoText] = useState("");
+
+  function save(patch){ const updated={...mat,...patch}; const mats=(state.materials||[]).map(m=>m.id===mat.id?updated:m); onUpdate({...state,materials:mats}); }
+  function updatePage(delta){ save({currentPage:Math.max(0,Math.min(mat.totalPages,(mat.currentPage||0)+delta))}); }
+  function addMemo(){ if(!memoText.trim()) return; const memo={id:uid(),text:memoText.trim(),date:toYMD(new Date()),color:MEMO_COLORS[(mat.memos||[]).length%MEMO_COLORS.length]}; save({memos:[...(mat.memos||[]),memo]}); setMemoText(""); }
+  function delMemo(mid){ save({memos:(mat.memos||[]).filter(m=>m.id!==mid)}); }
+
+  return (
+    <div style={{...S.card,marginTop:12,borderLeft:`4px solid ${sm.c}`}}>
+      <div style={{display:"flex",alignItems:"flex-start",gap:8}}>
+        <span style={{fontSize:22}}>{sm.e}</span>
+        <div style={{flex:1}}>
+          <div style={{fontWeight:900,fontSize:14,color:sm.d}}>{mat.name}</div>
+          <div style={{fontSize:12,color:"#888"}}>{mat.sub}</div>
+        </div>
+        <button style={{background:"none",border:"none",color:"#ddd",cursor:"pointer"}} onClick={()=>onDelete(mat.id)}>🗑</button>
+      </div>
+      <div style={{margin:"12px 0 6px",display:"flex",alignItems:"center",gap:8}}>
+        <div style={{flex:1,height:10,background:"#eee",borderRadius:99,overflow:"hidden"}}>
+          <div style={{height:"100%",background:sm.c,width:pct+"%",borderRadius:99,transition:"width .4s"}} />
+        </div>
+        <span style={{fontWeight:900,color:sm.c,fontSize:13}}>{pct}%</span>
+      </div>
+      <div style={{fontSize:12,color:"#888",marginBottom:10}}>{`p.${mat.currentPage} / ${mat.totalPages}　残り${mat.totalPages-mat.currentPage}ページ`}</div>
+      <div style={{display:"flex",gap:6,alignItems:"center",marginBottom:12}}>
+        <button style={{width:34,height:34,borderRadius:10,background:"#f0f0f0",border:"none",fontWeight:900,cursor:"pointer",fontSize:16}} onClick={()=>updatePage(-1)}>−</button>
+        <div style={{flex:1,textAlign:"center",fontWeight:700,fontSize:14}}>{mat.currentPage}ページ</div>
+        <button style={{width:34,height:34,borderRadius:10,background:sm.c,color:"#fff",border:"none",fontWeight:900,cursor:"pointer",fontSize:16}} onClick={()=>updatePage(1)}>＋</button>
+        <button style={{padding:"7px 11px",background:sm.c+"cc",color:"#fff",border:"none",borderRadius:10,fontWeight:800,fontSize:12,cursor:"pointer"}} onClick={()=>updatePage(5)}>+5</button>
+        <button style={{padding:"7px 11px",background:sm.c+"cc",color:"#fff",border:"none",borderRadius:10,fontWeight:800,fontSize:12,cursor:"pointer"}} onClick={()=>updatePage(10)}>+10</button>
+      </div>
+      <button style={{display:"block",width:"100%",padding:"9px",background:open?sm.l:"#f7f7f7",border:`1.5px solid ${open?sm.c:"#e0e0e0"}`,borderRadius:12,fontSize:13,fontWeight:800,cursor:"pointer",color:open?sm.d:"#555"}} onClick={()=>setOpen(!open)}>{open?"▲ 閉じる":`▼ メモ (${(mat.memos||[]).length}件)`}</button>
+      {open && (
+        <div style={{marginTop:12}}>
+          <div style={{display:"flex",flexWrap:"wrap",gap:8,marginBottom:8}}>
+            {(mat.memos||[]).map(memo=>(
+              <div key={memo.id} style={{background:memo.color,borderRadius:10,padding:"10px 12px",minWidth:90,maxWidth:160,position:"relative",boxShadow:"2px 3px 8px rgba(0,0,0,.08)"}}>
+                <div style={{fontSize:13,color:"#333",lineHeight:1.6,whiteSpace:"pre-wrap",paddingRight:16}}>{memo.text}</div>
+                <div style={{fontSize:10,color:"#888",marginTop:4}}>{memo.date}</div>
+                <button style={{position:"absolute",top:4,right:6,background:"none",border:"none",color:"#aaa",cursor:"pointer",fontSize:14}} onClick={()=>delMemo(memo.id)}>×</button>
+              </div>
+            ))}
+          </div>
+          <div style={{display:"flex",gap:8}}>
+            <input style={{...S.sinput,flex:1,marginBottom:0,fontSize:13}} placeholder="メモを追加…" value={memoText} onChange={e=>setMemoText(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")addMemo();}} />
+            <button style={{padding:"12px 16px",background:"#fdd835",border:"none",borderRadius:12,fontWeight:800,cursor:"pointer"}} onClick={addMemo}>📌</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MaterialsScreen({ state, onBack, onUpdate }) {
+  const [showAdd, setShowAdd] = useState(false);
+  const [fSub, setFSub] = useState("数学");
+  const [fName, setFName] = useState("");
+  const [fTotal, setFTotal] = useState("100");
+  const [fCur, setFCur] = useState("0");
+  const materials = state.materials||[];
+
+  function addM(){
+    if(!fName.trim()) return;
+    const m={id:uid(),sub:fSub,name:fName,totalPages:parseInt(fTotal)||100,currentPage:parseInt(fCur)||0,memos:[],createdAt:toYMD(new Date())};
+    onUpdate({...state,materials:[...materials,m]});
+    setFName(""); setFTotal("100"); setFCur("0"); setShowAdd(false);
+  }
+  function deleteM(id){ onUpdate({...state,materials:materials.filter(m=>m.id!==id)}); }
+
+  return (
+    <div style={S.page}>
+      <button style={S.back} onClick={onBack}>← 戻る</button>
+      <h2 style={S.ptitle}>📚 教材・テキスト管理</h2>
+      <button style={{...S.bigbtn,background:"#0077b6"}} onClick={()=>setShowAdd(!showAdd)}>{showAdd?"✕ 閉じる":"＋ 教材を追加"}</button>
+      {showAdd && (
+        <div style={{...S.card,marginTop:8}}>
+          <div style={S.ctitle}>新しい教材</div>
+          <div style={S.tabrow}>
+            {SUBS.map(s=>(<button key={s} style={{...S.tab,background:fSub===s?SM[s].c:"#f0f0f0",color:fSub===s?"#fff":"#333"}} onClick={()=>setFSub(s)}>{SM[s].e}</button>))}
+          </div>
+          <input style={{...S.sinput,marginTop:8}} placeholder="教材名（例：数学スタンダード）" value={fName} onChange={e=>setFName(e.target.value)} />
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+            <div><div style={{fontSize:12,color:"#888",marginBottom:4}}>総ページ数</div><input type="number" style={{...S.sinput,marginBottom:0,textAlign:"center"}} value={fTotal} onChange={e=>setFTotal(e.target.value)} /></div>
+            <div><div style={{fontSize:12,color:"#888",marginBottom:4}}>現在のページ</div><input type="number" style={{...S.sinput,marginBottom:0,textAlign:"center"}} value={fCur} onChange={e=>setFCur(e.target.value)} /></div>
+          </div>
+          <button style={{...S.bigbtn,background:"#0077b6",opacity:fName.trim()?1:0.4}} disabled={!fName.trim()} onClick={addM}>追加する</button>
+        </div>
+      )}
+      {materials.length===0&&!showAdd && <div style={{textAlign:"center",padding:40,color:"#bbb"}}>教材を追加してみよう！📚</div>}
+      {materials.map(m=>(<MaterialCard key={m.id} mat={m} state={state} onUpdate={onUpdate} onDelete={deleteM} />))}
+    </div>
+  );
+}
+
+// ─── ScoresScreen ─────────────────────────────────────────────────────────
+function ScoresScreen({ state, onBack, onUpdate }) {
+  const [scores, setScores] = useState({...state.scores});
+  const [saved, setSaved] = useState(false);
+
+  function doSave(){ onUpdate({...state,scores}); setSaved(true); setTimeout(()=>setSaved(false),2000); }
+
+  return (
+    <div style={S.page}>
+      <button style={S.back} onClick={onBack}>← 戻る</button>
+      <h2 style={S.ptitle}>📝 内申点を更新</h2>
+      {SUBS.map(sub=>{
+        const m=SM[sub];
+        return (
+          <div key={sub} style={{background:m.l,borderRadius:16,padding:"14px 16px",marginBottom:10,display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+            <span style={{color:m.d,fontSize:14,fontWeight:700,minWidth:80}}>{m.e} {sub}</span>
+            <div style={{display:"flex",gap:8}}>
+              {[1,2,3,4,5].map(n=>(
+                <button key={n} style={{width:36,height:36,borderRadius:10,cursor:"pointer",fontWeight:800,fontSize:13,border:"none",background:scores[sub]===n?m.c:"#fff",color:scores[sub]===n?"#fff":m.d}} onClick={()=>setScores(sc=>({...sc,[sub]:n}))}>{n}</button>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+      <button style={{...S.bigbtn,background:"#4361ee"}} onClick={doSave}>{saved?"✅ 保存しました！":"内申点を保存する"}</button>
+    </div>
+  );
+}
+
+// ─── ExamScreen ───────────────────────────────────────────────────────────
+function ExamScreen({ state, onBack }) {
+  const [mode, setMode] = useState(null);
+  const [content, setContent] = useState(null);
+  const [loading, setLoading] = useState(false);
+
+  async function load(m){
+    setMode(m); setLoading(true); setContent(null);
+    let prompt="";
+    if(m==="advice") prompt=`中3、志望校:${state.examLevel||""}、内申:${JSON.stringify(state.scores)}。受験に向けたアドバイス300字で。`;
+    if(m==="weak") prompt="中3入試本番までの苦手克服プラン200字で。";
+    if(m==="mock") prompt=`中3・${state.examLevel||""}受験生向け。入試頻出問題を1問（解答なし）。`;
+    if(m==="schedule") prompt=`中3受験生向け。志望校:${state.examLevel||""}。入試当日まで（残り数ヶ月想定）の月別学習プラン300字で。平日のみの勉強時間で計画を立てること。`;
+    const text = await callAI([{role:"user",content:prompt}], "プロの高校受験専門家として。");
+    setContent(text.trim()); setLoading(false);
+  }
+
+  return (
+    <div style={S.page}>
+      <button style={S.back} onClick={onBack}>← 戻る</button>
+      <h2 style={S.ptitle}>🏆 高校受験モード</h2>
+      <div style={{background:"linear-gradient(135deg,#2d6a4f,#1b5e20)",borderRadius:18,padding:20,marginBottom:16,color:"#fff"}}>
+        <div style={{fontSize:18,fontWeight:900}}>{state.examLevel||"志望校未設定"}</div>
+        <div style={{fontSize:13,opacity:.9,marginTop:4}}>{"内申平均："+(Object.values(state.scores).reduce((a,b)=>a+b,0)/5).toFixed(1)}</div>
+      </div>
+      {[{k:"advice",l:"📋 今の受験アドバイス"},{k:"weak",l:"💪 苦手克服プラン"},{k:"mock",l:"📝 入試問題にチャレンジ"},{k:"schedule",l:"📅 入試までの月別計画"}].map(x=>(
+        <button key={x.k} style={{display:"block",width:"100%",padding:"14px",borderRadius:14,border:"none",fontSize:14,fontWeight:700,cursor:"pointer",background:mode===x.k?"#2d6a4f":"#f5f5f5",color:mode===x.k?"#fff":"#333",marginBottom:10}} onClick={()=>load(x.k)}>{x.l}</button>
+      ))}
+      {loading && <div style={{textAlign:"center",padding:24,color:"#888"}}>準備中…📚</div>}
+      {content && <div style={{background:"#fff",borderRadius:18,padding:22,marginTop:12,border:"2px solid #2d6a4f"}}><p style={{fontSize:14,lineHeight:1.9,color:"#333",margin:0}}>{content}</p></div>}
+    </div>
+  );
+}
+
+// ─── App ──────────────────────────────────────────────────────────────────
+function App() {
+  const [state, setState] = useState(null);
+  const [screen, setScreen] = useState("dash");
+  const [booting, setBoot] = useState(true);
+
+  useEffect(()=>{
+    stLoad("tutor-v5").then(d=>{ if(d) setState(d); setBoot(false); });
+  },[]);
+
+  async function update(s){ setState(s); await stSave("tutor-v5",s); }
+
+  if(booting){
+    return (
+      <div style={{display:"flex",alignItems:"center",justifyContent:"center",height:"100vh",flexDirection:"column",gap:16,background:"#f5f6fa"}}>
+        <div style={{fontSize:48}}>🎓</div>
+        <div style={{fontSize:16,color:"#bbb",fontWeight:700}}>読み込み中…</div>
+      </div>
+    );
+  }
+  if(!state){
+    return <SetupScreen onDone={s=>{setState(s);stSave("tutor-v5",s);}} />;
+  }
+
+  const props = {state, onBack:()=>setScreen("dash"), onUpdate:update};
+
+  return (
+    <div style={{fontFamily:"'M PLUS Rounded 1c','Noto Sans JP','Hiragino Kaku Gothic ProN',sans-serif",maxWidth:500,margin:"0 auto",minHeight:"100vh",background:"#f5f6fa",paddingBottom:48}}>
+      {screen==="dash"        && <Dashboard {...props} onNav={setScreen} onLoad={s=>update(s)} />}
+      {screen==="study"       && <StudyScreen {...props} />}
+      {screen==="quiz"        && <QuizScreen {...props} />}
+      {screen==="photo"       && <PhotoScreen {...props} />}
+      {screen==="curriculum"  && <CurriculumScreen {...props} />}
+      {screen==="assignments" && <AssignmentsScreen {...props} />}
+      {screen==="materials"   && <MaterialsScreen {...props} />}
+      {screen==="studylog"    && <StudyLogScreen {...props} />}
+      {screen==="scoregraph"  && <ScoreGraphScreen {...props} />}
+      {screen==="units"       && <UnitsScreen {...props} />}
+      {screen==="chat"        && <ChatScreen {...props} />}
+      {screen==="scores"      && <ScoresScreen {...props} />}
+      {screen==="exam"        && <ExamScreen {...props} />}
+    </div>
+  );
+}
+
+
+// API Key Setup
+function ApiKeySetup({ onDone }) {
+  const [key, setKey] = React.useState(localStorage.getItem("anthropic_api_key") || "");
+  const [err, setErr] = React.useState("");
+  function save() {
+    if(!key.trim().startsWith("sk-ant-")) { setErr("APIキーは sk-ant- で始まります"); return; }
+    localStorage.setItem("anthropic_api_key", key.trim());
+    window._ANTHROPIC_KEY = key.trim();
+    onDone();
+  }
+  return (
+    <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:"linear-gradient(160deg,#1a1a2e,#0f3460)",padding:20}}>
+      <div style={{background:"#fff",borderRadius:24,padding:32,width:"100%",maxWidth:400,boxShadow:"0 32px 80px rgba(0,0,0,.4)"}}>
+        <div style={{fontSize:48,textAlign:"center",marginBottom:16}}>🎓</div>
+        <h2 style={{textAlign:"center",marginBottom:8,fontSize:20}}>AI家庭教師</h2>
+        <p style={{color:"#888",fontSize:13,textAlign:"center",marginBottom:24}}>Anthropic APIキーを入力してください</p>
+        <input
+          type="password"
+          value={key}
+          onChange={e=>setKey(e.target.value)}
+          placeholder="sk-ant-..."
+          style={{width:"100%",padding:"13px 16px",borderRadius:12,border:"2px solid #e8eaf6",fontSize:14,marginBottom:8,outline:"none"}}
+        />
+        {err && <div style={{color:"#e63946",fontSize:12,marginBottom:8}}>{err}</div>}
+        <p style={{color:"#aaa",fontSize:11,marginBottom:16}}>キーは端末のみに保存されます。<br/>取得: <a href="https://console.anthropic.com" target="_blank" style={{color:"#4361ee"}}>console.anthropic.com</a></p>
+        <button onClick={save} style={{display:"block",width:"100%",padding:16,background:"#4361ee",color:"#fff",border:"none",borderRadius:14,fontSize:15,fontWeight:800,cursor:"pointer"}}>
+          スタート 🚀
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Root() {
+  const [ready, setReady] = React.useState(!!localStorage.getItem("anthropic_api_key"));
+  React.useEffect(() => {
+    const k = localStorage.getItem("anthropic_api_key");
+    if(k) window._ANTHROPIC_KEY = k;
+  }, []);
+  if(!ready) return <ApiKeySetup onDone={() => { window._ANTHROPIC_KEY = localStorage.getItem("anthropic_api_key"); setReady(true); }} />;
+  return <App />;
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<Root />);
+
+</script>
+</body>
+</html>
